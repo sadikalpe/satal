@@ -2,13 +2,13 @@
 
 **Şu an:** Eşleşmeye "güncel bilgi kuralı" eklendi (Sadık, 26.11.2026: eşleşmede kullanılan bilgi en fazla 9 aylık
 olur; daha eskisi yalnızca "bilgi" olarak gösterilir). Kural aktarım kitabında, sohbetteki önerilerde ve Satal'da
-uygulanıyor (aşağıda "Güncel bilgi kuralı"). İkinci bir danışmanın rehberi de ayrı bir aktarım kitabına işlendi
-(aşağıda). PR 7 hâlâ açık, Sadık'ın onayını bekliyor (dal `claude/project-thread-zypzh0`); içinde kontrol listesi,
+uygulanıyor (aşağıda "Güncel bilgi kuralı"). İkinci bir danışmanın rehberi de ayrı bir aktarım kitabına işlendi;
+adlardan çıkan potansiyel kişiler o danışmanın dolduracağı bir Google Sheets dosyasına dizildi (aşağıda). PR 7 hâlâ açık, Sadık'ın onayını bekliyor (dal `claude/project-thread-zypzh0`); içinde kontrol listesi,
 26.11.2026 eklemeleri (adsız hitap, aktarımda seslenilecek ad, bir talepte birden çok mahalle) ve güncel bilgi kuralı
 var. Hafıza eklemeleri ve aktarım PR 6 ile ana kopyada.
-Sıradaki adımlar: (1) PR 7 onaylanınca ana kopyaya alınır, (2) Sadık'tan beklenen yanıtlar: ikinci danışmanın
-kitabıyla ilgili üç soru (01.12.2026) ve daha önce sorulan "bu kim?" soruları; geldikçe kitaplara işlenir, kalanlar
-üçer üçer sorulur, (3) Sadık'ın sohbete yazdığı her yeni talep ve not kitaba işlenir (aşağıda "Günlük notlar"),
+Sıradaki adımlar: (1) PR 7 onaylanınca ana kopyaya alınır, (2) Sadık'tan beklenen yanıtlar: daha önce sorulan
+"bu kim?" soruları; geldikçe kitaplara işlenir, kalanlar üçer üçer sorulur. İkinci danışmanın Google Sheets'teki
+yanıtları gelince onun kitabına işlenir, (3) Sadık'ın sohbete yazdığı her yeni talep ve not kitaba işlenir (aşağıda "Günlük notlar"),
 (4) Halis Bey'den sunucu bilgisi gelince kurulum yapılır ve kitaplar yüklenir (`crm/KURULUM.md`).
 
 ## Yeni Satal yazıldı (23–24.11.2026) — `crm/` klasörü
@@ -148,15 +148,24 @@ adlara yazılmış açıklamalar da işlenerek o danışmanın ayrı veri taban�
 - Ayrı kitap, ayrı klasör: proje dosyalarında `satal-aktarim/` altında danışmanın adını taşıyan klasör (kitap, onu
   üreten betikler ve döküm). Sadık'ın kitabına karıştırılmadı; Satal'a o danışmanın kendi e-postasıyla yüklenecek
   (danışmanlar birbirini görmez). Gerçek kişi verisi olduğu için depoda DEĞİL.
-- 4.602 kişi (yalnızca cep numarası; adlar değiştirilmedi). Adlardaki açıklamalardan 1.033 geçmiş ilgi ("… için
+- 4.602 kişi (yalnızca cep numarası; adlar değiştirilmedi). Adlardaki açıklamalardan 1.031 geçmiş ilgi ("… için
   aradı"; tarihsiz olduğu için eşleşmez, bilgi olarak durur) ve 368 mülk satırı ("… yeri var / sahibi") çıktı.
-  Mülklerin hepsi "Arşiv" (tarihi yok), 236'sı yüklenecek; ilçesi yazmayanlar yüklenmez. Talep çıkmadı. Kişinin yerin
+  Mülklerin hepsi "Arşiv" (tarihi yok), 237'si yüklenecek; ilçesi yazmayanlar yüklenmez. Talep çıkmadı. Kişinin yerin
   sahibi mi arayanı mı olduğu yazmayan 148 kayıtta tahmin yapılmadı; ayrı sayfada bekliyor.
-- İki rehberde de olan 435 kişinin listesi yalnızca Sadık için ayrı bir dosyada duruyor; o danışmanın kitabına
-  yazılmadı (aynı kişi iki danışmandaysa kararı Sadık verir).
-- Yerel deneme yüklemesi sorunsuz (sonra silindi). Sadık'a 01.12.2026'da üç soru soruldu, yanıt bekleniyor: en çok
-  aranan ilanın yeri neresi, danışmanın yakınları da aktarılsın mı, ortak kişiler iki rehberde de kalsın mı. Gerçek
-  yükleme için danışmanın Satal'a gireceği e-posta gerekiyor (kurulumda sorulacak).
+- Sadık'ın kararları (01.12.2026, üç soru yanıtlandı): iki rehberde de olan kişiler iki rehberde de kalır (436 kişi;
+  listesi yalnızca Sadık için ayrı bir dosyada, danışmanın kitabına ve Sheets'ine yazılmadı). Danışmanın ailesi ve
+  yakınları da aktarılır. En çok aranan ilan şirketin eski bir projesiymiş; Sadık'ın değerlendirmesiyle o ilan için
+  arayan 205 kişi "olursa alır" tipiyle, bir alım gücü ve çalışma bölgesiyle işaretlendi (ayrıntı kitabın Okuyun
+  sayfasında). Böylece o bölgede uygun fiyatlı bir yer girildiğinde "talebi yok ama alabilir" listesinde çıkarlar.
+- Potansiyeller danışmana soruluyor: adlardan çıkan arayanlar (826), yeri olanlar (368), o ilan için arayanlar
+  (205), yatırımcılar (58) ve rolü belli olmayanlar (148) bir Google Sheets dosyasına dizildi; danışman "hâlâ arıyor
+  mu, satışta mı, bütçe ne" sütunlarını dolduracak, eksikleri ekleyecek. Dosya Sadık'ın Drive'ında (adı danışmanın
+  adıyla başlar, "… potansiyel kişiler (Satal)"); Claude kimseyle paylaşmadı, paylaşmayı Sadık yapar. İçinde yalnızca
+  o danışmanın kendi rehberi var. Yanıtlar "Kişi No" ile geri okunur ve kitaba işlenir ("hâlâ arıyor" → talep,
+  "satışta" → güncel mülk); danışman böyle demeden hiçbiri eşleşmeye girmez (güncel bilgi kuralı). Dosya yeniden
+  yüklenip üzerine yazılmaz (yanıtlar silinir).
+- Yerel deneme yüklemesi sorunsuz (01.12.2026, sonra silindi). Gerçek yükleme için danışmanın Satal'a gireceği
+  e-posta gerekiyor (kurulumda sorulacak).
 
 ## Günlük notlar (26.11.2026'dan beri)
 Sadık talepleri ve notları sohbete yazıyor ya da dikte ediyor ("… şu taraflardan şu kadarlık yer arıyor"). Her notta:
