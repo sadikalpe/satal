@@ -21,10 +21,11 @@ const sahip = { config: { rol: ["sahip"] } };
 const ROL_ADI = { danisman: "Danışman", yonetici: "Yönetici", sahip: "Sistem sahibi" };
 const DURUM_ADI = { eposta_bekliyor: "E-posta onayı bekliyor", onay_bekliyor: "Onayınızı bekliyor", aktif: "Aktif", kapali: "Kapalı" };
 const MODULLER = [{ kod: "crm", ad: "Müşteri takibi (CRM)" }, { kod: "claude_mesaj", ad: "Claude ile mesaj yazdırma" }];
-const EYLEM_ADI = { kisi_eklendi: "Kişi ekledi", kisi_degisti: "Kişiyi değiştirdi", kisi_silindi: "Kişi sildi", mulk_eklendi: "Mülk ekledi", mulk_degisti: "Mülkü değiştirdi", mulk_silindi: "Mülk sildi", mulk_durum: "Mülk durumunu değiştirdi",
+const EYLEM_ADI = { kisi_eklendi: "Kişi ekledi", kisi_degisti: "Kişiyi değiştirdi", kisi_silindi: "Kişi sildi", mulk_eklendi: "Mülk ekledi", mulk_degisti: "Mülkü değiştirdi", mulk_silindi: "Mülk sildi", mulk_durum: "Mülk durumunu değiştirdi", mulk_teyit: "Mülkü teyit etti",
   talep_eklendi: "Talep ekledi", talep_degisti: "Talebi değiştirdi", talep_silindi: "Talep sildi", talep_teyit: "Talebi teyit etti", rehber_yuklendi: "Rehber yükledi", belge_eklendi: "Belge ekledi", giris: "Giriş yaptı", giris_basarisiz: "Hatalı giriş denemesi",
   davet: "Davet gönderdi", uyelik_basvurusu: "Üyelik başvurusu", uyelik_onay: "Üyeliği onayladı", uyelik_kapat: "Üyeliği kapattı", uyelik_ac: "Üyeliği açtı", oturumlar_kapatildi: "Oturumları kapattı", moduller: "Bölümleri değiştirdi", devret: "Rehberi devretti",
-  ayar: "Ayar değiştirdi", kur: "Kur girdi", komsuluk: "Komşuluk değiştirdi", yardim: "Yardım metnini değiştirdi", disa_aktarma: "Dışa aktardı", kalici_silme: "Kalıcı sildi", ekip_eslesme: "Ekip eşleşmesini işaretledi", gizlilik_onayi: "Gizlilik beyanını onayladı", claude_mesaji: "Claude'a mesaj yazdırdı", sifre_belirlendi: "Şifre belirledi" };
+  ayar: "Ayar değiştirdi", kur: "Kur girdi", komsuluk: "Komşuluk değiştirdi", yardim: "Yardım metnini değiştirdi", disa_aktarma: "Dışa aktardı", kalici_silme: "Kalıcı sildi", ekip_eslesme: "Ekip eşleşmesini işaretledi", gizlilik_onayi: "Gizlilik beyanını onayladı", claude_mesaji: "Claude'a mesaj yazdırdı", sifre_belirlendi: "Şifre belirledi",
+  kontrol_baglandi: "Getireni / tanıştıranı rehbere bağladı", kontrol_yanitlandi: "“Bu kim?” sorusunu yanıtladı", kontrol_edildi: "Kontrol etti", kontrol_yanlis: "Varsayımı yanlış buldu", toplu_aktarim: "Toplu aktarım" };
 const csvHucre = (v) => { let s = v == null ? "" : Array.isArray(v) ? v.join(" | ") : typeof v === "object" ? JSON.stringify(v) : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 
 async function hedefKullanici(q, req, id) {
@@ -143,6 +144,10 @@ export default async function (app) {
     if (!hedef) throw new KullaniciHatasi("Rehberi devralacak kişiyi seçin.");
     // Devralan kişide zaten kayıtlı numaralar: devredilen kayıtta numara pasifleşir (çift kayıt oluşmaz)
     await q("update kisi_telefonlari set aktif = false where sahip_id = $1 and aktif and numara in (select numara from kisi_telefonlari where sahip_id = $2 and aktif)", [u.id, hedef.id]);
+    // Ayrılanın yanıtlamadığı "bu kim?" soruları devralanın kontrol listesini doldurmasın: adı o yazmadı, kim olduğunu bilemez.
+    // "Kim olduğu bilinmiyor" diye ayrı listede durur; tanıyorsa oradan bağlar.
+    await q("update kisiler set referans_durumu = 'bilinmiyor' where sahip_id = $1 and referans_kisi_id is null and referans_notu <> '' and referans_durumu is null", [u.id]);
+    await q("update mulkler set kaynak_durumu = 'bilinmiyor' where sahip_id = $1 and kaynak_kisi_id is null and kaynak_notu <> '' and kaynak_durumu is null", [u.id]);
     await q("update kisiler set devralinan_sahip_id = coalesce(devralinan_sahip_id, sahip_id), sahip_id = $2 where sahip_id = $1", [u.id, hedef.id]);
     for (const t of ["kisi_telefonlari", "talepler", "mulkler", "gorusmeler", "hatirlatmalar", "mesajlar", "belgeler"]) await q(`update ${t} set sahip_id = $2 where sahip_id = $1`, [u.id, hedef.id]);
     await q("update eslesmeler set talep_sahip_id = $2 where talep_sahip_id = $1", [u.id, hedef.id]);
@@ -286,7 +291,10 @@ export default async function (app) {
 
   // ---------- Puanlama ve sınırlar (sistem sahibi) ----------
   const SAYILAR = [["butce_payi", "Bütçeyi en çok yüzde kaç aşan mülk gösterilsin?", 0, 50], ["sinir_a", "A sınıfı alt sınırı", 1, 100], ["sinir_b", "B sınıfı alt sınırı", 1, 100], ["sinir_c", "Listeye girme alt sınırı (C)", 0, 100],
-    ["gunluk_mesaj_siniri", "Bir danışman günde en çok kaç kişiye mesaj gönderebilir?", 1, 500], ["talep_teyit_ay", "Kaç ay dokunulmayan talep için “hâlâ arıyor mu?” sorulsun?", 1, 36], ["aranmayan_gun", "A potansiyelli kişi kaç gün aranmazsa hatırlatılsın?", 7, 720]];
+    ["gunluk_mesaj_siniri", "Bir danışman günde en çok kaç kişiye mesaj gönderebilir?", 1, 500], ["aranmayan_gun", "A potansiyelli kişi kaç gün aranmazsa hatırlatılsın?", 7, 720]];
+  // Güncellik (karar 26.11.2026): eşleşmede kullanılan bilgi en fazla 9 aylık olur, arayış 6 aydan uzun geçerli kalmaz
+  const GUNCELLIK = [["talep_teyit_ay", "Kaç ay dokunulmayan talep için “hâlâ arıyor mu?” sorulsun?", 1, 36], ["talep_gecerlilik_ay", "Teyidi kaç ayı geçen talep eşleşmeden düşsün?", 1, 36],
+    ["mulk_teyit_ay", "Kaç ay dokunulmayan yer için “hâlâ satışta mı?” sorulsun?", 1, 36], ["mulk_gecerlilik_ay", "Bilgisi kaç ayı geçen yer eşleşmeden düşsün?", 1, 36]];
   const AGIRLIK = [["konum", "Konum"], ["ozellik", "Özellikler"], ["alt_tur", "Alt tür"]];
   const BASAMAK = [["tam", "İstenen mahalle / ilçe"], ["komsu_mahalle", "Komşu mahalle"], ["ayni_ilce", "Aynı ilçe, başka mahalle"], ["komsu_ilce", "Komşu ilçe"]];
   app.get("/yonetim/ayarlar", sahip, async (req, reply) => {
@@ -297,6 +305,7 @@ export default async function (app) {
         ${[["oturum", "Oturum alıcısı"], ["ticari", "Ticari kullanıcı"]].map(([tip, ad]) => html`<fieldset><legend>${ad}: puanın dağılımı (toplam 100)</legend><div class="izgara uc">${AGIRLIK.map(([k, e]) => say(`ag_${tip}_${k}`, e, a.agirliklar[tip][k]))}</div></fieldset>`)}
         <fieldset><legend>Konum basamakları (konum puanı 45 üzerinden)</legend><div class="izgara iki">${BASAMAK.map(([k, e]) => say(`kb_${k}`, e, a.konum_basamak[k]))}</div></fieldset>
         <fieldset><legend>Sınırlar</legend>${SAYILAR.map(([k, e]) => say(k, e, a[k]))}</fieldset>
+        <fieldset><legend>Güncellik: eşleşmede yalnızca güncel bilgi kullanılır ${ampul("guncellik")}</legend><div class="izgara iki">${GUNCELLIK.map(([k, e]) => say(k, e, a[k]))}</div></fieldset>
         <button class="dugme">Kaydet ve eşleşmeleri yeniden hesapla</button>
       </form>
       <form method="post" action="/yonetim/ayarlar/varsayilan">${csrfAlani(req)}<button class="dugme sade kucuk" data-onay="Bütün puanlama ayarları onaylanan başlangıç değerlerine dönsün mü?">Başlangıç değerlerine dön</button></form>` }));
@@ -311,8 +320,10 @@ export default async function (app) {
     }
     const kb = Object.fromEntries(BASAMAK.map(([k]) => [k, tam(`kb_${k}`, 0, 45)]));
     if (!(kb.tam >= kb.komsu_mahalle && kb.komsu_mahalle >= kb.ayni_ilce && kb.ayni_ilce >= kb.komsu_ilce)) throw new KullaniciHatasi("Konum basamakları yakından uzağa doğru azalmalı.");
-    const sayilar = Object.fromEntries(SAYILAR.map(([k, , min, max]) => [k, tam(k, min, max)]));
+    const sayilar = Object.fromEntries([...SAYILAR, ...GUNCELLIK].map(([k, , min, max]) => [k, tam(k, min, max)]));
     if (!(sayilar.sinir_a > sayilar.sinir_b && sayilar.sinir_b > sayilar.sinir_c)) throw new KullaniciHatasi("Sınırlar A > B > C sırasında olmalı.");
+    // Önce sorulur, sonra düşer: sorma süresi eşleşmeden düşme süresini geçemez
+    if (sayilar.talep_teyit_ay > sayilar.talep_gecerlilik_ay || sayilar.mulk_teyit_ay > sayilar.mulk_gecerlilik_ay) throw new KullaniciHatasi("“Hâlâ geçerli mi?” diye sorma süresi, eşleşmeden düşme süresinden uzun olamaz.");
     const n = await islem(req.kullanici, async (q) => {
       await ayarYaz(q, "agirliklar", agirliklar, req.kullanici.id);
       await ayarYaz(q, "konum_basamak", kb, req.kullanici.id);
@@ -384,9 +395,9 @@ export default async function (app) {
 
   // ---------- Dışa aktarma (sistem sahibi) ----------
   const AKTARIM = {
-    kisiler: { ad: "Kişiler", sql: `select k.ad, (select string_agg(t.numara, ' | ') from kisi_telefonlari t where t.kisi_id = k.id and t.aktif) as telefonlar, u.ad as danisman, k.potansiyel, k.meslek, k.sirket, k.alim_gucu_tutar, k.alim_gucu_para, k.yatirimci_tipi, k.mesaj_istemiyor, k.son_temas_at, k.olusturma_at, k.silindi_at, r.ad as tanistiran, k.referans_notu, k.notlar
+    kisiler: { ad: "Kişiler", sql: `select k.ad, (select string_agg(t.numara, ' | ') from kisi_telefonlari t where t.kisi_id = k.id and t.aktif) as telefonlar, u.ad as danisman, k.potansiyel, k.meslek, k.sirket, k.alim_gucu_tutar, k.alim_gucu_para, k.yatirimci_tipi, k.mesaj_istemiyor, k.son_temas_at, k.olusturma_at, k.silindi_at, r.ad as tanistiran, k.referans_notu, k.referans_durumu, k.kontrol_notu, k.notlar
         from kisiler k join kullanicilar u on u.id = k.sahip_id left join kisiler r on r.id = k.referans_kisi_id order by u.ad, k.ad` },
-    mulkler: { ad: "Mülkler", sql: `select m.islem, m.kategori, m.alt_tur, m.baslik, i.ad as ilce, h.ad as mahalle, m.ada, m.parsel, m.fiyat_tutar, m.fiyat_para, m.durum, k.ad as malik, u.ad as danisman, m.ozellikler, m.olusturma_at, m.silindi_at, g.ad as getiren, m.kaynak_notu, m.notlar
+    mulkler: { ad: "Mülkler", sql: `select m.islem, m.kategori, m.alt_tur, m.baslik, i.ad as ilce, h.ad as mahalle, m.ada, m.parsel, m.fiyat_tutar, m.fiyat_para, m.durum, k.ad as malik, u.ad as danisman, m.ozellikler, m.olusturma_at, m.silindi_at, g.ad as getiren, m.kaynak_notu, m.kaynak_durumu, m.kontrol_notu, m.notlar
         from mulkler m join kullanicilar u on u.id = m.sahip_id left join kisiler k on k.id = m.malik_kisi_id left join kisiler g on g.id = m.kaynak_kisi_id left join ilceler i on i.id = m.ilce_id left join mahalleler h on h.id = m.mahalle_id order by u.ad, m.olusturma_at` },
     talepler: { ad: "Talepler", sql: `select k.ad as kisi, u.ad as danisman, t.islem, t.alici_tipi, t.kategoriler, t.alt_turler, t.butce_min_tutar, t.butce_max_tutar, t.butce_para, t.butce_tarih, t.durum, t.kriterler, t.olusturma_at, t.silindi_at, t.notlar
         from talepler t join kullanicilar u on u.id = t.sahip_id join kisiler k on k.id = t.kisi_id order by u.ad, k.ad` },

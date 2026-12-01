@@ -103,6 +103,9 @@ const daireFormu = (ek = {}) => ({ islem: "satilik", kategori: "konut", alt_tur:
 const talepFormu = (kisiId, ek = {}) => ({ kisi_id: kisiId, islem: "satilik", alici_tipi: "oturum", kategoriler: "konut", alt_turler: "konut:daire", bolge: `${yer.ilce}:${yer.mahalle}`, butce_max_tutar: "10 milyon", butce_para: "TRY", k_oda: "3+1", ...ek });
 
 const V = {}; // sınamalar arasında taşınan kayıt id'leri
+// Güncel bilgi kuralı tarihe bakar (yer en fazla 9, talep en fazla 6 aylık bilgiyle eşleşir). Bu yüzden sınamalardaki
+// tarihler bugüne göre kurulur; sabit yazılmış bir tarih, günü gelince eskiyip sınamayı kendiliğinden bozardı.
+const gunOnce = (n) => { const iso = new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), [y, a, g] = iso.split("-"); return { iso, tr: `${g}.${a}.${y}` }; };
 
 test("giriş yapmayan kişi her sayfada girişe yönlendirilir; güvenlik başlıkları vardır", async () => {
   const t = new Tarayici();
@@ -244,6 +247,11 @@ test("mesaj: şablon hazırlanır, tam adres ve karşı taraf bilgisi içermez; 
   const satici = await ayse.al(`/mesaj?kisi=${V.malik}&mulk=${V.mulk}&yon=saticiya`);
   const sm = /<textarea[^>]*id="mesaj-metni"[^>]*>([\s\S]*?)<\/textarea>/.exec(satici.body)[1];
   assert.match(sm, /Hülya Hanım/); assert.match(sm, /uygun bir alıcımız var/); assert.doesNotMatch(sm, /Ahmet/);
+  // Kayıt bir kişi adıyla değil firma adıyla duruyorsa hitap "adını yazma" seçilir; mesaj adsız başlar
+  const firma = idAl(await ayse.gonder("/kisiler", kisiFormu("Mavi Asansör", "05557778899", { hitap_turu: "adsiz" })));
+  const fm = /<textarea[^>]*id="mesaj-metni"[^>]*>([\s\S]*?)<\/textarea>/.exec((await ayse.al(`/mesaj?kisi=${firma}&mulk=${V.mulk}`)).body)[1];
+  assert.match(fm, /^Merhaba,\n\n/); assert.doesNotMatch(fm, /Mavi/);
+  assert.match((await ayse.al(`/kisiler/${firma}/duzenle`)).body, /<option value="adsiz" selected/);
   assert.equal((await ayse.gonder("/mesaj/gonderildi", { kisi: V.ahmet, mulk: V.mulk, talep: V.talep, yon: "aliciya", metin })).statusCode, 302);
   const e = await sistem((q) => q.bir("select durum from eslesmeler where talep_id = $1 and mulk_id = $2", [V.talep, V.mulk]));
   assert.equal(e.durum, "gonderildi");
@@ -405,7 +413,7 @@ test("talebi yok ama alabilir: geçmiş ilgi yalnızca aynı tür ve aynı işle
   await kisi("Türü Yazılmamış", "0555 666 00 14", { notu: "eski not, türü belli değil" });
   const kart = (await ayse.al(`/mulkler/${V.ferideMulk}`)).body;
   const adaylar = /Talebi yok ama alabilir[\s\S]*?<\/ul>/.exec(kart)[0];
-  assert.match(adaylar, /Daire Soran/); assert.match(adaylar, /bu ilçede daha önce görüşüldü/);
+  assert.match(adaylar, /Daire Soran/); assert.match(adaylar, /bu ilçede yakın zamanda görüşüldü/);
   assert.match(adaylar, /Türü Yazılmamış/, "türü ve işlemi yazılmamış eski görüşme her mülk için sayılır");
   assert.doesNotMatch(adaylar, /Kiralık Soran/, "kiralık soran, satılık yer için aday gösterilmez");
   assert.doesNotMatch(adaylar, /Arsa Soran/, "arsa soran, daire için aday gösterilmez");
@@ -472,12 +480,13 @@ test("toplu aktarım: Excel'deki kişi, geçmiş ilgi, talep, mülk ve aranacakl
   const { aktarimHazirla } = await import("../src/lib/aktarim-hazirla.js");
   const { aktarimYaz } = await import("../src/servis/aktarim.js");
   const sayfa = (basliklar, ...satirlar) => [basliklar, ...satirlar.map((o) => { for (const b of Object.keys(o)) assert.ok(basliklar.includes(b), "başlık yok: " + b); return basliklar.map((b) => o[b] ?? ""); })];
+  const talepGunu = gunOnce(61), daireGunu = gunOnce(30); // ikisi de güncel: talep 6 aydan, yer 9 aydan yeni
   const sayfalar = {
     "Okuyun": [["Bu sayfa okunmaz"]],
-    "Kişiler": sayfa(["Kişi No", "Ad Soyad", "Telefon", "Diğer telefonlar", "Şirket / Unvan", "Meslek", "Yatırımcı tipi", "Çalışma bölgeleri", "Çalışma türleri", "Alım gücü", "Alım gücü para", "Kim tanıştırdı / yakınlığı", "Tanıştıran Kişi No", "Hitap", "Notlar", "Aktar"],
-      { "Kişi No": "A1", "Ad Soyad": "Aktarılan Aracı", "Telefon": "0555 880 00 01", "Meslek": "Emlakçı" },
+    "Kişiler": sayfa(["Kişi No", "Ad Soyad", "Telefon", "Diğer telefonlar", "Şirket / Unvan", "Meslek", "Yatırımcı tipi", "Çalışma bölgeleri", "Çalışma türleri", "Alım gücü", "Alım gücü para", "Kim tanıştırdı / yakınlığı", "Tanıştıran Kişi No", "Seslenilecek ad", "Hitap", "Notlar", "Aktar"],
+      { "Kişi No": "A1", "Ad Soyad": "Aktarılan Aracı", "Telefon": "0555 880 00 01", "Meslek": "Emlakçı", "Seslenilecek ad": "(yok)", "Hitap": "Bey" },
       { "Kişi No": "A2", "Ad Soyad": "Aktarılan Yatırımcı", "Telefon": "0555 880 00 02", "Yatırımcı tipi": "Yatırımcı", "Çalışma bölgeleri": "Karşıyaka", "Çalışma türleri": "Konut", "Alım gücü": "12 milyon", "Alım gücü para": "TL",
-        "Kim tanıştırdı / yakınlığı": "Aracı'nın müşterisi", "Tanıştıran Kişi No": "A1", "Notlar": "Mavişehir'de daire bakıyordu" },
+        "Kim tanıştırdı / yakınlığı": "Aracı'nın müşterisi", "Tanıştıran Kişi No": "A1", "Notlar": "Mavişehir'de daire bakıyordu", "Seslenilecek ad": "Nurten", "Hitap": "Hanım" },
       { "Kişi No": "A3", "Ad Soyad": "Feride (Excel'deki adı)", "Telefon": "0555 666 00 01", "Diğer telefonlar": "0555 880 00 03", "Meslek": "Müteahhit", "Yatırımcı tipi": "Al-satçı", "Çalışma türleri": "Arsa", "Hitap": "Abi", "Notlar": "Excel'deki not" },
       { "Kişi No": "A4", "Ad Soyad": "Alınmayacak Kurum", "Telefon": "0555 880 00 04", "Aktar": "Hayır" }),
     "Geçmiş ilgiler": sayfa(["Kişi No", "Ad Soyad", "Tarih", "Satılık / Kiralık", "Kategori", "Alt tür", "İl", "İlçe", "Mahalle", "Oda", "Sonuç", "Not", "Aktar"],
@@ -486,14 +495,14 @@ test("toplu aktarım: Excel'deki kişi, geçmiş ilgi, talep, mülk ve aranacakl
       { "Kişi No": "A1", "Not": "Ne zaman olduğu bilinmeyen görüşme" },
       { "Kişi No": "A4", "Not": "kişisi alınmadığı için bu da alınmaz" }),
     "Talepler": sayfa(["Kişi No", "Ad Soyad", "Tarih", "Satılık / Kiralık", "Kategori", "Alt tür", "İl", "İlçe", "Mahalle", "Oda", "Bütçe (en çok)", "Para", "Nottan", "Aktar"],
-      { "Kişi No": "A2", "Tarih": "01.10.2026", "Satılık / Kiralık": "Satılık", "Kategori": "Konut", "Alt tür": "Daire", "İlçe": "Karşıyaka", "Bütçe (en çok)": "10 milyon", "Para": "TL", "Nottan": "aktarılan talep" }),
+      { "Kişi No": "A2", "Tarih": talepGunu.tr, "Satılık / Kiralık": "Satılık", "Kategori": "Konut", "Alt tür": "Daire", "İlçe": "Karşıyaka", "Bütçe (en çok)": "10 milyon", "Para": "TL", "Nottan": "aktarılan talep" }),
     "Aranacaklar": sayfa(["Kişi No", "Ad Soyad", "Telefon", "Ne için aranacak", "Ne zaman", "Durum", "Not"],
       { "Kişi No": "A2", "Ne için aranacak": "Tapu günü sorulacak", "Durum": "Bekliyor" },
       { "Kişi No": "A1", "Ne için aranacak": "Çoktan arandı", "Durum": "Arandı" }),
     "Mülkler": sayfa(["Kişi No (sahibi)", "Ad Soyad", "Başlık", "Satılık / Kiralık", "Kategori", "Alt tür", "İl", "İlçe", "Mahalle", "Ada", "Parsel", "Alan m²", "Emsal", "Oda", "Fiyat", "Para", "Durum", "Kimden geldi", "Kaynak Kişi No", "Not tarihi", "Nottan", "Aktar"],
       { "Başlık": "Aktarılan tarla", "Satılık / Kiralık": "Satılık", "Kategori": "Arsa", "Alt tür": "Tarla", "İlçe": "Menderes", "Ada": 55, "Parsel": 3, "Alan m²": 4000, "Para": "TL", "Durum": "Arşiv", "Kimden geldi": "Aracı getirdi", "Kaynak Kişi No": "A1",
         "Not tarihi": "05.03.2024", "Nottan": "eski yer, fiyatı yazılmamış" },
-      { "Kişi No (sahibi)": "A2", "Satılık / Kiralık": "Satılık", "Kategori": "Konut", "Alt tür": "Daire", "İlçe": "Karşıyaka", "Oda": "3+1", "Fiyat": 8000000, "Para": "TL", "Durum": "Satışta", "Nottan": "aktarılan daire" }),
+      { "Kişi No (sahibi)": "A2", "Satılık / Kiralık": "Satılık", "Kategori": "Konut", "Alt tür": "Daire", "İlçe": "Karşıyaka", "Oda": "3+1", "Fiyat": 8000000, "Para": "TL", "Durum": "Satışta", "Not tarihi": daireGunu.tr, "Nottan": "aktarılan daire" }),
     "Ofis grubu": [["Tarih", "Kim", "Kişi No", "Yer / Arayış / Sonuç"], ["01.01.2026", "Bir danışman", "", "Bu sayfa aktarılmaz"]],
   };
   const yaz = (q, danisman = "ayse@ornek.test", deneme = false) => q("select id, ad from iller").then(async (iller) => aktarimYaz(q, aktarimHazirla(sayfalar,
@@ -512,7 +521,7 @@ test("toplu aktarım: Excel'deki kişi, geçmiş ilgi, talep, mülk ve aranacakl
   assert.deepEqual(await say(), once, "deneme hiçbir şey yazmaz");
 
   const o = await sistem((q) => yaz(q));
-  assert.deepEqual({ ...o, eslesme: null, alinmayan: null, uyarilar: null }, { kisi: 2, mevcut: 1, guncellenen: 1, telefon: 3, referans: 1, talep: 1, mulk: 2, ilgi: 3, hatirlatma: 1, ayni: 0, eslesme: null, alinmayan: null, uyarilar: null });
+  assert.deepEqual({ ...o, eslesme: null, alinmayan: null, uyarilar: null }, { kisi: 2, mevcut: 1, guncellenen: 1, telefon: 3, referans: 1, talep: 1, mulk: 2, ilgi: 3, hatirlatma: 1, ayni: 0, kim: 0, teyit: 0, eskiTalep: 0, eskiYer: 0, eslesme: null, alinmayan: null, uyarilar: null });
   assert.ok(o.eslesme > 0, "aktarımdan sonra eşleşmeler yeniden hesaplanır");
   assert.deepEqual(o.alinmayan.map((a) => `${a.sayfa}:${a.satir}:${a.neden}`), ["Kişiler:5:Aktar: Hayır", "Geçmiş ilgiler:5:“A4” numaralı kişi Kişiler sayfasında yok ya da aktarılmıyor", "Aranacaklar:3:Durum: Arandı"]);
   assert.deepEqual(o.uyarilar, []);
@@ -521,9 +530,13 @@ test("toplu aktarım: Excel'deki kişi, geçmiş ilgi, talep, mülk ve aranacakl
     (select array_agg(t.ana order by t.ana desc, t.numara) from kisi_telefonlari t where t.kisi_id = k.id and t.aktif) as analar from kisiler k where k.ad = $1 and k.sahip_id = $2`, [ad, K.ayse]));
   const araci = await kisi("Aktarılan Aracı"), yatirimci = await kisi("Aktarılan Yatırımcı"), feride = await kisi("Feride Emlakçı");
   assert.equal(araci.meslek, "Emlakçı");
+  // Kayıtta kişi adı yoksa ("(yok)") mesaj adsız başlar; ad bilgiyle başlıyorsa seslenilecek ad ayrıca gelir
+  assert.deepEqual([araci.hitap_turu, araci.hitap_adi, yatirimci.hitap_turu, yatirimci.hitap_adi], ["adsiz", "", "hanim", "Nurten"]);
+  assert.match((await ayse.al(`/kisiler/${araci.id}`)).body, /<dt>Hitap<\/dt><dd>adını yazma · siz/);
+  assert.match((await ayse.al(`/kisiler/${yatirimci.id}`)).body, /<dt>Hitap<\/dt><dd>Nurten Hanım · siz/);
   assert.deepEqual([yatirimci.yatirimci_tipi, yatirimci.calisma_bolgeleri, yatirimci.calisma_kategorileri, yatirimci.alim_gucu_tutar, yatirimci.alim_gucu_para, yatirimci.alim_gucu_usd, yatirimci.referans_kisi_id, yatirimci.referans_notu],
     ["yatirimci", [{ ilce: yer.ilce, mahalle: null }], ["konut"], 12000000, "TRY", 300000, araci.id, "Aracı'nın müşterisi"]);
-  assert.equal(yatirimci.son_temas, "2026-10-01", "son temas: günü belli olan en yeni ilgi ya da talep tarihi");
+  assert.equal(yatirimci.son_temas, talepGunu.iso, "son temas: günü belli olan en yeni ilgi ya da talep tarihi");
   // Rehberde zaten olan kişi: adı, mesleği, hitabı korunur; yalnızca boş alanlar dolar; yeni numarası eklenir
   assert.equal(feride.id, V.feride);
   assert.deepEqual([feride.meslek, feride.hitap_turu, feride.notlar, feride.yatirimci_tipi, feride.calisma_kategorileri], ["Emlakçı", "bey", "Excel'deki not", "al_satci", ["arsa"]]);
@@ -537,12 +550,12 @@ test("toplu aktarım: Excel'deki kişi, geçmiş ilgi, talep, mülk ve aranacakl
     { tarih: null, tarih_yaklasik: false, tur: "gorusme", islem: null, kategori: null, alt_tur: null, ilce_id: null, sonuc: null, notu: "Ne zaman olduğu bilinmeyen görüşme", sahip_id: K.ayse }]);
   const talep = await sistem((q) => q.bir("select t.*, to_char(t.son_teyit_at, 'YYYY-MM-DD') as teyit from talepler t where t.kisi_id = $1", [yatirimci.id]));
   assert.deepEqual([talep.sahip_id, talep.islem, talep.kategoriler, talep.alt_turler, talep.bolgeler, talep.butce_max_tutar, talep.butce_max_usd, talep.notlar, talep.teyit, talep.durum],
-    [K.ayse, "satilik", ["konut"], ["konut:daire"], [{ ilce: yer.ilce, mahalle: null }], 10000000, 250000, "aktarılan talep", "2026-10-01", "aktif"]);
-  const tarla = await sistem((q) => q.bir("select m.*, to_char(m.olusturma_at, 'YYYY-MM-DD') as geldi, i.ad as ilce from mulkler m join ilceler i on i.id = m.ilce_id where m.baslik = 'Aktarılan tarla'"));
-  assert.deepEqual([tarla.sahip_id, tarla.ofis_mulku, tarla.malik_kisi_id, tarla.durum, tarla.kategori, tarla.alt_tur, tarla.ilce, tarla.ada, tarla.parsel, tarla.fiyat_tutar, tarla.ozellikler, tarla.kaynak_kisi_id, tarla.kaynak_notu, tarla.geldi, tarla.notlar],
-    [K.ayse, true, null, "pasif", "arsa", "tarla", "Menderes", "55", "3", null, { m2: 4000 }, araci.id, "Aracı getirdi", "2024-03-05", "eski yer, fiyatı yazılmamış"]);
-  const daire = await sistem((q) => q.bir("select * from mulkler where notlar = 'aktarılan daire'"));
-  assert.deepEqual([daire.malik_kisi_id, daire.ofis_mulku, daire.durum, daire.fiyat_tutar, daire.ozellikler], [yatirimci.id, false, "aktif", 8000000, { oda: "3+1" }]);
+    [K.ayse, "satilik", ["konut"], ["konut:daire"], [{ ilce: yer.ilce, mahalle: null }], 10000000, 250000, "aktarılan talep", talepGunu.iso, "aktif"], "talebin söylendiği gün son teyit tarihi olur");
+  const tarla = await sistem((q) => q.bir("select m.*, to_char(m.olusturma_at, 'YYYY-MM-DD') as geldi, to_char(m.son_teyit_at, 'YYYY-MM-DD') as bilgi, i.ad as ilce from mulkler m join ilceler i on i.id = m.ilce_id where m.baslik = 'Aktarılan tarla'"));
+  assert.deepEqual([tarla.sahip_id, tarla.ofis_mulku, tarla.malik_kisi_id, tarla.durum, tarla.kategori, tarla.alt_tur, tarla.ilce, tarla.ada, tarla.parsel, tarla.fiyat_tutar, tarla.ozellikler, tarla.kaynak_kisi_id, tarla.kaynak_notu, tarla.geldi, tarla.bilgi, tarla.notlar],
+    [K.ayse, true, null, "pasif", "arsa", "tarla", "Menderes", "55", "3", null, { m2: 4000 }, araci.id, "Aracı getirdi", "2024-03-05", "2024-03-05", "eski yer, fiyatı yazılmamış"]);
+  const daire = await sistem((q) => q.bir("select m.*, to_char(m.son_teyit_at, 'YYYY-MM-DD') as bilgi from mulkler m where m.notlar = 'aktarılan daire'"));
+  assert.deepEqual([daire.malik_kisi_id, daire.ofis_mulku, daire.durum, daire.fiyat_tutar, daire.ozellikler, daire.bilgi], [yatirimci.id, false, "aktif", 8000000, { oda: "3+1" }, daireGunu.iso], "notun tarihi yerin bilgi tarihi olur");
   assert.ok((await sistem((q) => q("select 1 from eslesmeler where talep_id = $1 and gecerli", [talep.id]))).length >= 1, "aktarılan talep eldeki dairelerle eşleşir");
   assert.equal((await sistem((q) => q("select 1 from eslesmeler where mulk_id = $1 and gecerli", [tarla.id]))).length, 0, "arşivdeki yer eşleştirmeye girmez");
   const hat = await sistem((q) => q.bir("select tarih, notu, sahip_id, tamamlandi_at from hatirlatmalar where kisi_id = $1", [yatirimci.id]));
@@ -567,13 +580,446 @@ test("toplu aktarım: Excel'deki kişi, geçmiş ilgi, talep, mülk ve aranacakl
   // Aynı kitap ikinci kez yüklenirse hiçbir şey çift yazılmaz
   const ara1 = await say();
   const o2 = await sistem((q) => yaz(q));
-  assert.deepEqual({ ...o2, eslesme: null, alinmayan: null, uyarilar: null }, { kisi: 0, mevcut: 3, guncellenen: 0, telefon: 0, referans: 0, talep: 0, mulk: 0, ilgi: 0, hatirlatma: 0, ayni: 7, eslesme: null, alinmayan: null, uyarilar: null });
+  assert.deepEqual({ ...o2, eslesme: null, alinmayan: null, uyarilar: null }, { kisi: 0, mevcut: 3, guncellenen: 0, telefon: 0, referans: 0, talep: 0, mulk: 0, ilgi: 0, hatirlatma: 0, ayni: 7, kim: 0, teyit: 0, eskiTalep: 0, eskiYer: 0, eslesme: null, alinmayan: null, uyarilar: null });
   assert.deepEqual(await say(), { ...ara1, kayit: ara1.kayit + 1 });
   // Danışman Satal'da bir şeyi değiştirdiyse yeniden yükleme üstüne yazmaz
   await ayse.gonder(`/kisiler/${yatirimci.id}`, kisiFormu("Aktarılan Yatırımcı", "0555 880 00 02", { notlar: "Satal'da elle yazılan not", meslek: "Doktor", referans_kisi_id: araci.id, referans_notu: "Aracı'nın müşterisi" }));
   await sistem((q) => yaz(q));
   const sonra = await kisi("Aktarılan Yatırımcı");
   assert.deepEqual([sonra.notlar, sonra.meslek, sonra.hitap_turu], ["Satal'da elle yazılan not", "Doktor", "bey"]);
+});
+
+test("kontrol listesi: adıyla yazılan getiren / tanıştıran kaydedilince sorulur ve toplu bağlanır; “rehberimde yok” ve “hatırlamıyorum” yanıtları; teyit bekleyen varsayımlar; herkes yalnızca kendi kayıtlarını görür ve yanıtlar", async () => {
+  const durum = (tablo, id) => sistem((q) => q.bir(`select ${tablo === "mulkler" ? "kaynak_kisi_id as kisi, kaynak_durumu as durum, kaynak_notu as notu" : "referans_kisi_id as kisi, referans_durumu as durum, referans_notu as notu"}, kontrol_notu from ${tablo} where id = $1`, [id]));
+  const bildirim = (r) => decodeURIComponent(r.cookies.find((c) => c.name === "satal_bildirim")?.value || "");
+  const liste = async (t = ayse) => { const r = await t.al("/kontrol"); assert.equal(r.statusCode, 200); return r.body; };
+  const sayilar = async (t = ayse) => { const b = await liste(t); const n = (re) => Number(re.exec(b)?.[1] ?? 0); return { kim: n(/Bu kim\? \((\d+)\)/), teyit: n(/Teyit bekleyen \((\d+)\)/), hatirlanmayan: n(/Hatırlanmayan \((\d+)\)/) }; };
+  const yer_ = (ek) => daireFormu({ ofis_mulku: "1", ...ek });
+  const once = await sayilar();
+  assert.match(await liste(mudur), /Kontrol bekleyen bir şey yok/);
+  assert.equal(JSON.parse((await ayse.al("/yardim/kontrol")).body).baslik, "Kontrol listesi");
+
+  // Yeni yer, getireni yalnızca adla yazılı: kaydedilir kaydedilmez sorulur
+  const r1 = await ayse.gonder("/mulkler", yer_({ baslik: "Kontrol dairesi 1", kaynak_notu: "Mualla Hanım", fiyat_tutar: "41.000.000" }));
+  const m1 = idAl(r1);
+  assert.match(bildirim(r1), /Getireni rehberinizden seçmediniz; kim olduğunu aşağıdan seçin/);
+  let kart = (await ayse.al(`/mulkler/${m1}`)).body;
+  assert.match(kart, /<b>Getiren kişi rehberinizden seçilmedi:<\/b> “Mualla Hanım”/);
+  assert.match(kart, new RegExp(`<form method="post" action="/kontrol/kim" class="form">[\\s\\S]*?name="kayit" value="m:${m1}"`));
+  assert.doesNotMatch(kart, /name="eylem" value="bagla:/, "rehberde adı benzeyen yokken öneri çıkmaz");
+  assert.doesNotMatch(kart, /style="/);
+  // Rehberde adı benzeyen biri varsa telefonuyla birlikte önerilir
+  const mualla = idAl(await ayse.gonder("/kisiler", kisiFormu("Mualla Komşu", "0555 660 10 01")));
+  assert.match((await ayse.al(`/mulkler/${m1}`)).body, new RegExp(`name="eylem" value="bagla:${mualla}">Mualla Komşu · \\+90 555 660 10 01</button>`));
+  // Aynı ad başka kayıtlarda başka biçimde yazılmış: tek öbekte toplanır
+  const m2 = idAl(await ayse.gonder("/mulkler", yer_({ baslik: "Kontrol dairesi 2", kaynak_notu: "Mualla Hanım'ın komşusu", fiyat_tutar: "42.000.000" })));
+  const rk = await ayse.gonder("/kisiler", kisiFormu("Kontrol Tanıdık", "0555 660 10 02", { referans_notu: "Mualla Hanım üzerinden" }));
+  const k1 = idAl(rk);
+  assert.match(bildirim(rk), /Tanıştıranı rehberinizden seçmediniz; kim olduğunu aşağıdan seçin/);
+  assert.match((await ayse.al(`/kisiler/${k1}`)).body, /<b>Tanıştıran kişi rehberinizden seçilmedi:<\/b> “Mualla Hanım üzerinden”/);
+  let b = await liste();
+  assert.match(b, /<h3>Mualla Hanım <small>\(2 yer, 1 kişi\)<\/small><\/h3>/);
+  for (const kayit of [`m:${m1}`, `m:${m2}`, `k:${k1}`]) assert.match(b, new RegExp(`name="kayit" value="${kayit}" checked`));
+  assert.match(b, new RegExp(`name="eylem" value="bagla:${mualla}">Mualla Komşu`));
+  assert.doesNotMatch(b, /style="/);
+  assert.deepEqual(await sayilar(), { ...once, kim: once.kim + 3 });
+  const anaEkran = (await ayse.al("/")).body;
+  assert.match(anaEkran, new RegExp(`<a href="/kontrol">Kontrol listenizde ${once.kim + once.teyit + 3} açık soru var</a>`)); assert.match(anaEkran, /<a href="\/kontrol">Kontrol listesi<\/a>/);
+
+  // GİZLİLİK: başka danışman, yönetici ve sistem sahibi bu kayıtları kontrol listesinde görmez; kimse başkasının kaydını yanıtlayamaz
+  for (const t of [mehmet, mudur, patron]) assert.doesNotMatch(await liste(t), /Mualla|Kontrol dairesi|Kontrol Tanıdık/);
+  assert.doesNotMatch((await mudur.al(`/mulkler/${m1}`)).body, /kontrol\/kim/, "yönetici kartı görür ama soru ona sorulmaz");
+  assert.equal((await mehmet.gonder("/kontrol/kim", { kayit: [`m:${m1}`, `k:${k1}`], eylem: "bagla:" + V.burak })).statusCode, 400);
+  for (const t of [mehmet, mudur]) for (const eylem of ["rehberde_yok", "bilinmiyor"]) assert.equal((await t.gonder("/kontrol/kim", { kayit: [`m:${m1}`, `k:${k1}`], eylem })).statusCode, 404);
+  // Başka danışmanın kişisi seçilemez, aday olarak da önerilmez; eksik ve bozuk istekler reddedilir
+  const m4 = idAl(await ayse.gonder("/mulkler", yer_({ baslik: "Kontrol dairesi 4", kaynak_notu: "Burak Bey", fiyat_tutar: "45.000.000" })));
+  assert.doesNotMatch((await ayse.al(`/mulkler/${m4}`)).body, /Burak Alıcı/);
+  assert.doesNotMatch(await liste(), /Burak Alıcı/);
+  for (const form of [{ kayit: `m:${m4}`, eylem: "bagla" }, { kayit: `m:${m4}`, eylem: "bagla", kisi_id: "x" }, { kayit: `m:${m4}`, eylem: "bagla:" + V.burak }, { kayit: `m:${m4}`, eylem: "bagla", kisi_id: V.burak }, { kayit: `m:${m4}`, eylem: "sil" },
+    { eylem: "rehberde_yok" }, { kayit: `g:${m4}`, eylem: "rehberde_yok" }, { kayit: "m:1; drop table mulkler", eylem: "rehberde_yok" }]) {
+    assert.equal((await ayse.gonder("/kontrol/kim", form)).statusCode, 400, JSON.stringify(form));
+  }
+  assert.deepEqual([await durum("mulkler", m1), await durum("mulkler", m4), await durum("kisiler", k1)],
+    [{ kisi: null, durum: null, notu: "Mualla Hanım", kontrol_notu: "" }, { kisi: null, durum: null, notu: "Burak Bey", kontrol_notu: "" }, { kisi: null, durum: null, notu: "Mualla Hanım üzerinden", kontrol_notu: "" }], "reddedilen istekler hiçbir şeyi değiştirmez");
+  // İşlemden sonra yalnızca kontrol listesine ya da karta dönülür (dışarıya yönlendirme yok)
+  assert.equal((await ayse.gonder("/kontrol/kim", { kayit: `m:${m4}`, eylem: "rehberde_yok", geri: "//kotu.example/x" })).headers.location, "/kontrol");
+
+  // Toplu bağlama: öbekteki üç kayıt tek dokunuşla rehberdeki kişiye bağlanır, onun kartında toplanır
+  const rb = await ayse.gonder("/kontrol/kim", { kayit: [`m:${m1}`, `m:${m2}`, `k:${k1}`], eylem: "bagla:" + mualla, geri: "/kontrol" });
+  assert.equal(rb.statusCode, 302); assert.equal(rb.headers.location, "/kontrol"); assert.match(bildirim(rb), /3 kayıt rehberinizdeki kişiye bağlandı/);
+  assert.deepEqual([(await durum("mulkler", m1)).kisi, (await durum("mulkler", m2)).kisi, (await durum("kisiler", k1)).kisi], [mualla, mualla, mualla]);
+  assert.equal((await durum("mulkler", m2)).notu, "Mualla Hanım'ın komşusu", "yazılan not olduğu gibi kalır");
+  const mKart = (await ayse.al(`/kisiler/${mualla}`)).body;
+  assert.match(mKart, /Tanıştırdığı kişiler \(1\)/); assert.match(mKart, /Getirdiği yerler \(2\)/);
+  assert.doesNotMatch(await liste(), /Mualla Hanım/);
+  assert.doesNotMatch((await ayse.al(`/mulkler/${m1}`)).body, /kontrol\/kim/);
+  assert.deepEqual(await sayilar(), once);
+
+  // "Rehberimde yok": kayıt adıyla kalır, bir daha sorulmaz
+  const m3 = idAl(await ayse.gonder("/mulkler", yer_({ baslik: "Kontrol dairesi 3", kaynak_notu: "sahibinden ilan", fiyat_tutar: "43.000.000" })));
+  const ry = await ayse.gonder("/kontrol/kim", { kayit: `m:${m3}`, eylem: "rehberde_yok", geri: `/mulkler/${m3}` });
+  assert.equal(ry.headers.location, `/mulkler/${m3}`); assert.match(bildirim(ry), /1 kayıt adıyla bırakıldı; bir daha sorulmayacak/);
+  assert.deepEqual(await durum("mulkler", m3), { kisi: null, durum: "rehberde_yok", notu: "sahibinden ilan", kontrol_notu: "" });
+  kart = (await ayse.al(`/mulkler/${m3}`)).body;
+  assert.match(kart, /<dt>Kimden geldi<\/dt><dd>sahibinden ilan <span class="etiket-k">rehberde yok<\/span><\/dd>/); assert.doesNotMatch(kart, /kontrol\/kim/);
+  assert.doesNotMatch(await liste(), /sahibinden ilan/);
+  // Kayıt düzenlenince yanıt korunur; getiren notu değişirse yeniden sorulur
+  await ayse.gonder(`/mulkler/${m3}`, yer_({ baslik: "Kontrol dairesi 3", kaynak_notu: "sahibinden ilan", fiyat_tutar: "44.000.000" }));
+  assert.equal((await durum("mulkler", m3)).durum, "rehberde_yok");
+  const rd = await ayse.gonder(`/mulkler/${m3}`, yer_({ baslik: "Kontrol dairesi 3", kaynak_notu: "Nurten Hanım'ın tanıdığı", fiyat_tutar: "44.000.000" }));
+  assert.match(bildirim(rd), /Getireni rehberinizden seçmediniz/); assert.equal((await durum("mulkler", m3)).durum, null);
+
+  // "Hatırlamıyorum": kayıtta "kim olduğu bilinmiyor" yazar, ayrı listede bekler; hatırlanınca bağlanır
+  assert.match(await liste(), new RegExp(`name="eylem" value="bagla:${V.nurten}">Nurten Olursa`));
+  const rh = await ayse.gonder("/kontrol/kim", { kayit: `m:${m3}`, eylem: "bilinmiyor", geri: "/kontrol" });
+  assert.match(bildirim(rh), /1 kayıt “kim olduğu bilinmiyor” diye işaretlendi/); assert.equal((await durum("mulkler", m3)).durum, "bilinmiyor");
+  kart = (await ayse.al(`/mulkler/${m3}`)).body;
+  assert.match(kart, /<span class="etiket-k sari">kim olduğu bilinmiyor<\/span>/); assert.match(kart, /<details class="sor-kutu"><summary>“Nurten Hanım&#39;ın tanıdığı” kimdi, hatırladınız mı\?/);
+  b = await liste();
+  assert.match(b, new RegExp(`Kim olduğu hatırlanmayanlar \\(${once.hatirlanmayan + 1}\\)`));
+  assert.match(/id="hatirlanmayan"[\s\S]*/.exec(b)[0], /Kontrol dairesi 3/); assert.doesNotMatch(b.split('id="hatirlanmayan"')[0], /Kontrol dairesi 3/);
+  assert.deepEqual(await sayilar(), { ...once, hatirlanmayan: once.hatirlanmayan + 1 }, "hatırlanmayan kayıt “bu kim?” sayısına girmez");
+  const rs = await ayse.gonder("/kontrol/kim", { kayit: `m:${m3}`, eylem: "bagla", kisi_id: V.nurten, geri: "/kontrol#hatirlanmayan" });
+  assert.equal(rs.headers.location, "/kontrol#hatirlanmayan");
+  assert.deepEqual(await durum("mulkler", m3), { kisi: V.nurten, durum: null, notu: "Nurten Hanım'ın tanıdığı", kontrol_notu: "" });
+
+  // Kişi kendisinin tanıştıranı olarak önerilmez ve bağlanamaz; kişide de yanıt düzenlemede korunur
+  const kendi = idAl(await ayse.gonder("/kisiler", kisiFormu("Perihan Kendisi", "0555 660 10 03", { referans_notu: "Perihan Hanım" })));
+  kart = (await ayse.al(`/kisiler/${kendi}`)).body;
+  assert.match(kart, /<b>Tanıştıran kişi rehberinizden seçilmedi:<\/b> “Perihan Hanım”/); assert.doesNotMatch(kart, /name="eylem" value="bagla:/);
+  assert.doesNotMatch(/<h3>Perihan Hanım[\s\S]*?<\/form>/.exec(await liste())[0], /value="bagla:/);
+  assert.equal((await ayse.gonder("/kontrol/kim", { kayit: `k:${kendi}`, eylem: "bagla:" + kendi })).statusCode, 400);
+  assert.equal((await ayse.gonder("/kontrol/kim", { kayit: `k:${kendi}`, eylem: "bilinmiyor", geri: `/kisiler/${kendi}` })).headers.location, `/kisiler/${kendi}`);
+  assert.match((await ayse.al(`/kisiler/${kendi}`)).body, /<dt>Kim tanıştırdı<\/dt><dd>Perihan Hanım <span class="etiket-k sari">kim olduğu bilinmiyor<\/span><\/dd>/);
+  await ayse.gonder(`/kisiler/${kendi}`, kisiFormu("Perihan Kendisi", "0555 660 10 03", { referans_notu: "Perihan Hanım", meslek: "Öğretmen" }));
+  assert.equal((await durum("kisiler", kendi)).durum, "bilinmiyor");
+  await ayse.gonder(`/kisiler/${kendi}`, kisiFormu("Perihan Kendisi", "0555 660 10 03", { referans_notu: "Perihan Hanım", referans_kisi_id: mualla }));
+  assert.deepEqual(await durum("kisiler", kendi), { kisi: mualla, durum: null, notu: "Perihan Hanım", kontrol_notu: "" });
+  assert.deepEqual(await sayilar(), once);
+
+  // ---------- Teyit bekleyen varsayımlar: toplu aktarım kitabın "Kontrol" sütununu ve verilmiş yanıtları taşır ----------
+  const { aktarimHazirla } = await import("../src/lib/aktarim-hazirla.js");
+  const { aktarimYaz } = await import("../src/servis/aktarim.js");
+  const sayfa = (basliklar, ...satirlar) => [basliklar, ...satirlar.map((o) => { for (const x of Object.keys(o)) assert.ok(basliklar.includes(x), "başlık yok: " + x); return basliklar.map((x) => o[x] ?? ""); })];
+  const sayfalar = {
+    "Kişiler": sayfa(["Kişi No", "Ad Soyad", "Telefon", "Kim tanıştırdı / yakınlığı", "Tanıştıran durumu", "Kontrol", "Aktar"],
+      { "Kişi No": "T1", "Ad Soyad": "Teyitli Kişi", "Telefon": "0555 660 20 01", "Kontrol": "Soyadı okunamadı; düzeltin" },
+      { "Kişi No": "T2", "Ad Soyad": "Adıyla Gelen Kişi", "Telefon": "0555 660 20 02", "Kim tanıştırdı / yakınlığı": "Perihan Hanım", "Tanıştıran durumu": "Bilinmiyor" },
+      { "Kişi No": "T3", "Ad Soyad": "Yanıtsız Kişi", "Telefon": "0555 660 20 03", "Kim tanıştırdı / yakınlığı": "Zühtü Bey" },
+      { "Kişi No": "T4", "Ad Soyad": "Mualla (kitaptaki adı)", "Telefon": "0555 660 10 01", "Kontrol": "kayıtlı kişiye yazılmamalı" }),
+    "Geçmiş ilgiler": sayfa(["Kişi No", "Tarih", "Satılık / Kiralık", "Kategori", "Alt tür", "İl", "İlçe", "Not", "Kontrol"],
+      { "Kişi No": "T1", "Tarih": "07.09.2023", "Satılık / Kiralık": "Satılık", "Kategori": "Konut", "Alt tür": "Daire", "İlçe": "Karşıyaka", "Not": "Yeni semtte daire sordu", "Kontrol": "“Yeni semt”in Karşıyaka'da olduğu varsayıldı" },
+      { "Kişi No": "T1", "Tarih": "08.09.2023", "Kategori": "Arsa", "İlçe": "Menderes", "Not": "arsa sordu", "Kontrol": "İlçe varsayıldı: Menderes" }),
+    "Mülkler": sayfa(["Kişi No (sahibi)", "Başlık", "Satılık / Kiralık", "Kategori", "Alt tür", "İl", "İlçe", "Para", "Durum", "Kimden geldi", "Getiren durumu", "Nottan", "Kontrol"],
+      { "Başlık": "Teyitli tarla", "Satılık / Kiralık": "Satılık", "Kategori": "Arsa", "Alt tür": "Tarla", "İlçe": "Menderes", "Para": "TL", "Durum": "Arşiv", "Kimden geldi": "Perihan Hanım", "Getiren durumu": "Bilinmiyor", "Nottan": "teyitli tarla notu",
+        "Kontrol": "İlçe varsayıldı: Menderes" }),
+  };
+  const yukle = () => sistem(async (q) => aktarimYaz(q, aktarimHazirla(sayfalar, { konum: { iller: await q("select id, ad from iller"), ilceler: await q("select id, il_id, ad from ilceler"), mahalleler: await q("select id, ilce_id, ad from mahalleler") },
+    varsayilanDanisman: "ayse@ornek.test" }), { dosyaAdi: "kontrol.xlsx" }));
+  const o = await yukle();
+  assert.deepEqual([o.kisi, o.mevcut, o.mulk, o.ilgi, o.kim, o.teyit, o.uyarilar], [3, 1, 1, 2, 1, 4, []]);
+  const kimlik = async (ad) => (await sistem((q) => q.bir("select id from kisiler where ad = $1 and sahip_id = $2", [ad, K.ayse]))).id;
+  const t1 = await kimlik("Teyitli Kişi"), t2 = await kimlik("Adıyla Gelen Kişi"), t3 = await kimlik("Yanıtsız Kişi");
+  const tarla = (await sistem((q) => q.bir("select id from mulkler where baslik = 'Teyitli tarla'"))).id;
+  assert.deepEqual([await durum("kisiler", t1), await durum("kisiler", t2), await durum("kisiler", t3), await durum("mulkler", tarla)], [{ kisi: null, durum: null, notu: "", kontrol_notu: "Soyadı okunamadı; düzeltin" },
+    { kisi: null, durum: "bilinmiyor", notu: "Perihan Hanım", kontrol_notu: "" }, { kisi: null, durum: null, notu: "Zühtü Bey", kontrol_notu: "" }, { kisi: null, durum: "bilinmiyor", notu: "Perihan Hanım", kontrol_notu: "İlçe varsayıldı: Menderes" }]);
+  assert.equal((await durum("kisiler", mualla)).kontrol_notu, "", "rehberde zaten olan kişiye kontrol notu yazılmaz");
+  b = await liste();
+  assert.deepEqual(await sayilar(), { kim: once.kim + 1, teyit: once.teyit + 4, hatirlanmayan: once.hatirlanmayan + 2 });
+  assert.match(b, /<h3>Zühtü Bey <small>\(1 kişi\)<\/small><\/h3>/);
+  assert.match(b, /<h3>Perihan Hanım <small>\(1 yer, 1 kişi\)<\/small><\/h3>/, "kitapta “bilinmiyor” denen yer ve kişi hatırlanmayanlarda tek öbekte");
+  assert.match(b, /Teyitli Kişi<\/a><div class="neden">Soyadı okunamadı; düzeltin<\/div>/); assert.match(b, /<div class="neden">İlçe varsayıldı: Menderes<\/div>/);
+  assert.match(b, /Geçmiş görüşme · 7 Eylül 2023 · Karşıyaka · “Yeni semtte daire sordu”/);
+  assert.doesNotMatch(b, /style="/);
+  kart = (await ayse.al(`/kisiler/${t1}`)).body;
+  assert.match(kart, /<b>Kontrol edilecek:<\/b> Soyadı okunamadı; düzeltin/); assert.match(kart, /<b>Kontrol edilecek:<\/b> “Yeni semt”in Karşıyaka&#39;da olduğu varsayıldı/);
+  assert.match((await ayse.al(`/mulkler/${tarla}`)).body, /<b>Kontrol edilecek:<\/b> İlçe varsayıldı: Menderes/);
+  for (const t of [mehmet, mudur]) assert.doesNotMatch(await liste(t), /Teyitli|Perihan|Zühtü|varsayıldı/);
+
+  // Başkası teyit edemez, "yanlış" diyemez
+  const g = await sistem((q) => q("select id, notu from gorusmeler where kisi_id = $1", [t1]));
+  const gDogru = g.find((x) => x.notu === "arsa sordu").id, gYanlis = g.find((x) => x.notu === "Yeni semtte daire sordu").id;
+  for (const t of [mehmet, mudur]) {
+    for (const kayit of [`k:${t1}`, `m:${tarla}`, `g:${gDogru}`]) assert.equal((await t.gonder("/kontrol/tamam", { kayit })).statusCode, 404, kayit);
+    assert.equal((await t.gonder("/kontrol/yanlis", { kayit: `g:${gYanlis}` })).statusCode, 404);
+  }
+  assert.equal((await ayse.gonder("/kontrol/tamam", { kayit: "x" })).statusCode, 404);
+  assert.equal((await ayse.gonder("/kontrol/yanlis", { kayit: [`g:${gDogru}`, `g:${gYanlis}`] })).statusCode, 404, "“yanlış” tek kayıt içindir");
+  assert.deepEqual(await sayilar(), { kim: once.kim + 1, teyit: once.teyit + 4, hatirlanmayan: once.hatirlanmayan + 2 });
+  // Düzenleme formundaki "Kontrol ettim" kutusu: işaretlenmeden kaydedilirse not kalır
+  assert.match((await ayse.al(`/kisiler/${t1}/duzenle`)).body, /<b>Kontrol edilecek:<\/b> Soyadı okunamadı; düzeltin<\/p><label class="secenek"><input type="checkbox" name="kontrol_tamam" value="1"> Kontrol ettim<\/label>/);
+  await ayse.gonder(`/kisiler/${t1}`, kisiFormu("Teyitli Kişi Düzeltildi", "0555 660 20 01"));
+  assert.equal((await durum("kisiler", t1)).kontrol_notu, "Soyadı okunamadı; düzeltin");
+  await ayse.gonder(`/kisiler/${t1}`, kisiFormu("Teyitli Kişi Düzeltildi", "0555 660 20 01", { kontrol_tamam: "1" }));
+  assert.equal((await durum("kisiler", t1)).kontrol_notu, "");
+  assert.doesNotMatch((await ayse.al(`/kisiler/${t1}/duzenle`)).body, /kontrol_tamam/);
+  // Listeden ve karttan "Kontrol ettim"; geçmiş görüşmede "Yanlış": yeri boşalır, notu kalır
+  const rt = await ayse.gonder("/kontrol/tamam", { kayit: `m:${tarla}`, geri: "/kontrol#teyit" });
+  assert.equal(rt.headers.location, "/kontrol#teyit"); assert.equal((await durum("mulkler", tarla)).kontrol_notu, "");
+  assert.equal((await ayse.gonder("/kontrol/tamam", { kayit: `g:${gDogru}`, geri: `/kisiler/${t1}#gorusmeler` })).headers.location, `/kisiler/${t1}#gorusmeler`);
+  assert.equal((await ayse.gonder("/kontrol/yanlis", { kayit: `g:${gYanlis}`, geri: `/kisiler/${t1}#gorusmeler` })).headers.location, `/kisiler/${t1}#gorusmeler`);
+  const gSonra = await sistem((q) => q("select notu, ilce_id is null as yersiz, kategori, kontrol_notu from gorusmeler where kisi_id = $1 order by tarih", [t1]));
+  assert.deepEqual(gSonra, [{ notu: "Yeni semtte daire sordu\n(Kontrol edildi, yanlış çıktı: “Yeni semt”in Karşıyaka'da olduğu varsayıldı)", yersiz: true, kategori: "konut", kontrol_notu: "" }, { notu: "arsa sordu", yersiz: false, kategori: "arsa", kontrol_notu: "" }]);
+  assert.equal((await ayse.gonder("/kontrol/yanlis", { kayit: `g:${gYanlis}` })).statusCode, 404, "yanıtlanan soru ikinci kez yanıtlanamaz");
+  assert.deepEqual(await sayilar(), { kim: once.kim + 1, teyit: once.teyit, hatirlanmayan: once.hatirlanmayan + 2 });
+  // İşlem kaydına notun metni ve kişinin adı yazılmaz
+  const kayitlar = await sistem((q) => q("select eylem, hedef_tur, ayrinti from islem_kaydi where eylem like 'kontrol!_%' escape '!'"));
+  assert.deepEqual([...new Set(kayitlar.map((x) => x.eylem))].sort(), ["kontrol_baglandi", "kontrol_edildi", "kontrol_yanitlandi", "kontrol_yanlis"]);
+  assert.doesNotMatch(JSON.stringify(kayitlar), /Mualla|Perihan|Nurten|okunamadı|varsayıldı|ilan/);
+  // Kitap yeniden yüklenirse yanıtlanmış sorular geri gelmez
+  const o2 = await yukle();
+  assert.deepEqual([o2.kisi, o2.mevcut, o2.mulk, o2.ilgi, o2.kim, o2.teyit, o2.ayni], [0, 4, 0, 0, 0, 0, 3]);
+  assert.deepEqual([(await durum("kisiler", t1)).kontrol_notu, (await durum("mulkler", tarla)).kontrol_notu, (await sistem((q) => q("select 1 from gorusmeler where kisi_id = $1", [t1]))).length], ["", "", 2]);
+  assert.deepEqual(await sayilar(), { kim: once.kim + 1, teyit: once.teyit, hatirlanmayan: once.hatirlanmayan + 2 });
+
+  // Mehmet'in yanıtlamadığı bir soru: rehberi devredilince ne olduğu son sınamada denetlenir
+  V.mehmetAcik = idAl(await mehmet.gonder("/mulkler", yer_({ baslik: "Mehmet'in açık sorusu", kaynak_notu: "Perihan Hanım", fiyat_tutar: "46.000.000" })));
+  assert.match(await liste(mehmet), /Mehmet&#39;in açık sorusu/); assert.doesNotMatch(await liste(), /Mehmet&#39;in açık sorusu/);
+});
+
+test("güncel bilgi kuralı: bilgisi 9 ayı geçen yer ve teyidi 6 ayı geçen talep eşleşmeden düşer, “eski bilgi” olarak görünür, teyit edilince geri gelir; tarihi yazılmamış aktarım ve eski görüşme eşleşme sayılmaz", async () => {
+  const { hepsiniHesapla } = await import("../src/servis/eslesme.js");
+  const { aktarimHazirla } = await import("../src/lib/aktarim-hazirla.js");
+  const { aktarimYaz } = await import("../src/servis/aktarim.js");
+  const bildirim = (r) => { const c = r.cookies.find((x) => x.name === "satal_bildirim"); return c ? JSON.parse(decodeURIComponent(c.value)).metin : ""; };
+  const gece = () => sistem((q) => hepsiniHesapla(q)); // her gece kendiliğinden çalışan yeniden hesap
+  // Kaydın bilgi tarihini geriye çeker (ay: kaç ay önce)
+  const eskit = (tablo, id, ay) => sistem((q) => q(`update ${tablo} set son_teyit_at = now() - make_interval(months => $2) where id = $1`, [id, ay]));
+  const eslesiyor = async (t, m) => (await sistem((q) => q("select 1 from eslesmeler where talep_id = $1 and mulk_id = $2 and gecerli", [t, m]))).length === 1;
+  const bugunTeyitli = async (tablo, id) => (await sistem((q) => q.bir(`select coalesce(son_teyit_at > now() - interval '5 minutes', false) as evet from ${tablo} where id = $1`, [id]))).evet;
+  const teyitTarihi = async (tablo, id) => (await sistem((q) => q.bir(`select to_char(son_teyit_at, 'YYYY-MM-DD') as t from ${tablo} where id = $1`, [id]))).t;
+  // Ana ekrandaki bir sorunun kartında, verilen kaydın satırı (sorulmuyorsa boş)
+  const YER_SORUSU = "Bu yerler hâlâ satışta mı?", TALEP_SORUSU = "Bu kişiler hâlâ arıyor mu?";
+  const soru = async (t, baslik, id) => ((await t.al("/")).body.split(`<h2>${baslik}</h2>`)[1] ?? "").split('<div class="kart">')[0].split("<li>").find((x) => x.includes(id)) ?? "";
+  // Bir karttaki bilgi listesi (başlığından listesinin sonuna kadar) ve bir listede verilen kaydın satırı
+  const kutu = (govde, baslik) => (govde.split(`<h2>${baslik}`)[1] ?? "").split("</ul>")[0];
+  const liSatiri = (govde, id) => govde.split("<li>").find((x) => x.includes(id)) ?? "";
+  const ESKI = /<span class="etiket-k sari">bilgisi eski<\/span>/, GIRMIYOR = /<span class="etiket-k sari">eşleşmeye girmiyor<\/span>/;
+
+  // Öbür sınamaların kayıtlarına karışmamak için başka ilçeler: Kiraz ve (komşusu olmayan) Dikili
+  const ilce = async (ad) => sistem(async (q) => { const id = (await q.bir("select id from ilceler where il_id = 35 and ad = $1", [ad])).id; return { ilce: id, mahalle: (await q.bir("select id from mahalleler where ilce_id = $1 order by ad limit 1", [id])).id }; });
+  const kiraz = await ilce("Kiraz");
+  const kirazDairesi = (ek = {}) => daireFormu({ ilce_id: String(kiraz.ilce), mahalle_id: String(kiraz.mahalle), ofis_mulku: "1", ...ek });
+  const arayan = idAl(await ayse.gonder("/kisiler", kisiFormu("Güncellik Arayan", "0555 770 00 01")));
+  // Başka danışmanın aynı yerdeki dairesi: Ayşe'ye hiçbir yerde görünmemeli, söylenen sayıya da katılmamalı
+  const mYer = idAl(await mehmet.gonder("/mulkler", kirazDairesi({ baslik: "Komşu masanın dairesi" })));
+  let r = await ayse.gonder("/talepler", talepFormu(arayan, { bolge: `${kiraz.ilce}:${kiraz.mahalle}` }));
+  const talep = idAl(r);
+  assert.equal(bildirim(r), "Talep kaydedildi.", "başka danışmanın yeriyle çıkan eşleşme danışmana sayıyla bile söylenmez");
+  assert.equal(await eslesiyor(talep, mYer), true, "ekip eşleşmesi yine hesaplanır (yalnızca yönetici görür)");
+  r = await ayse.gonder("/mulkler", kirazDairesi({ baslik: "Güncellik dairesi" }));
+  const yer1 = idAl(r);
+  assert.equal(bildirim(r), "Mülk kaydedildi. 1 eşleşme bulundu.");
+  assert.equal(await eslesiyor(talep, yer1), true, "ikisi de bugünün bilgisi: eşleşir");
+
+  // 1) Bugünün bilgisi için soru sorulmaz
+  assert.equal(await soru(ayse, YER_SORUSU, yer1), ""); assert.equal(await soru(ayse, TALEP_SORUSU, talep), "");
+  let kart = (await ayse.al(`/mulkler/${yer1}`)).body;
+  assert.match(kart, /<dt>Bilgi tarihi<\/dt><dd>[^<]*\(bugün\)<\/dd>/); assert.doesNotMatch(kart, /bilgisi eski|Hâlâ satışta mı/);
+
+  // 2) Yere 7 aydır dokunulmadı: sorulur, ama 9 ayı geçmediği için eşleşme durur
+  await eskit("mulkler", yer1, 7); await gece();
+  assert.equal(await eslesiyor(talep, yer1), true);
+  let s = await soru(ayse, YER_SORUSU, yer1);
+  assert.match(s, /9 milyon TL · Güncellik dairesi · bilgi tarihi \d+ \S+ \d{4}/); assert.doesNotMatch(s, GIRMIYOR);
+  kart = (await ayse.al(`/mulkler/${yer1}`)).body;
+  assert.match(kart, /Bu yere 6 aydır dokunulmadı\. 9 ayı geçerse eşleşmeden düşer\. Hâlâ satışta mı\?/); assert.doesNotMatch(kart, ESKI);
+
+  // 3) Yerin bilgisi 10 aylık: eşleşmeden düşer. Kayıt silinmez; talebin kartında "eski bilgi" olur
+  await eskit("mulkler", yer1, 10);
+  // Gece hesabı henüz çalışmadı; eşleşme tabloda duruyor ama ekranda eşleşme diye gösterilmez
+  assert.equal(await eslesiyor(talep, yer1), true);
+  assert.match((await ayse.al(`/talepler/${talep}`)).body, /Uygun mülkler \(0\)/); assert.match((await ayse.al(`/mulkler/${yer1}`)).body, /Yerin bilgisi güncel olmadığı için eşleşme aranmıyor/);
+  await gece();
+  assert.equal(await eslesiyor(talep, yer1), false, "bilgisi 9 ayı geçen yer eşleşmez");
+  assert.match(await soru(ayse, YER_SORUSU, yer1), GIRMIYOR);
+  assert.match(liSatiri((await ayse.al("/mulkler")).body, yer1), ESKI);
+  kart = (await ayse.al(`/mulkler/${yer1}`)).body;
+  assert.match(kart, ESKI); assert.match(kart, /Bu yerin bilgisi 9 aydan eski; bu yüzden eşleşmeye girmiyor\. Hâlâ satışta mı, fiyatı aynı mı\?/);
+  assert.match(kart, /Yerin bilgisi güncel olmadığı için eşleşme aranmıyor/);
+  let tKart = (await ayse.al(`/talepler/${talep}`)).body;
+  assert.match(tKart, /Uygun mülkler \(0\)/);
+  let eski = kutu(tKart, "Eski bilgiler (1)");
+  assert.match(eski, /Eşleşme değil, bilgi/); assert.match(eski, new RegExp(`href="/mulkler/${yer1}"`));
+  assert.match(eski, /Güncellik dairesi · o günkü fiyat 9 milyon TL/); assert.match(eski, /istenen bölgede · bilgi tarihi \d+ \S+ \d{4}/); assert.match(eski, ESKI);
+  assert.doesNotMatch(eski, /\/mesaj\?|Komşu masanın/, "eski bilgi için mesaj düğmesi yoktur; başka danışmanın yeri listeye girmez");
+
+  // 4) "Evet, hâlâ satışta": bilgi bugün teyit edilmiş olur, yer eşleşmeye geri girer
+  r = await ayse.gonder(`/mulkler/${yer1}/teyit`, { yanit: "evet" }, { basliklar: { referer: "http://localhost:80/" } });
+  assert.equal(r.statusCode, 302); assert.equal(r.headers.location, "/"); assert.equal(bildirim(r), "Yer güncel olarak işaretlendi. 1 eşleşme bulundu.");
+  assert.equal(await eslesiyor(talep, yer1), true); assert.equal(await bugunTeyitli("mulkler", yer1), true);
+  assert.equal(await soru(ayse, YER_SORUSU, yer1), ""); assert.doesNotMatch((await ayse.al(`/talepler/${talep}`)).body, /Eski bilgiler/);
+  assert.deepEqual(await sistem((q) => q.bir("select kullanici_id, ayrinti from islem_kaydi where eylem = 'mulk_teyit' and hedef_id = $1", [yer1])), { kullanici_id: K.ayse, ayrinti: { yanit: "evet" } });
+
+  // 5) Satıştaki yeri düzenlemek de teyittir
+  await eskit("mulkler", yer1, 10); await gece();
+  assert.equal(await eslesiyor(talep, yer1), false);
+  assert.equal((await ayse.gonder(`/mulkler/${yer1}`, kirazDairesi({ baslik: "Güncellik dairesi", fiyat_tutar: "8.900.000" }))).statusCode, 302);
+  assert.equal(await bugunTeyitli("mulkler", yer1), true); assert.equal(await eslesiyor(talep, yer1), true);
+
+  // 6) "Hayır": yer pasife alınır. Silinmez, bilgi tarihi değişmez, talebin kartında eski bilgi olarak durur
+  await eskit("mulkler", yer1, 7);
+  r = await ayse.gonder(`/mulkler/${yer1}/teyit`, { yanit: "hayir" });
+  assert.equal(r.statusCode, 302); assert.equal(bildirim(r), "Yer pasife alındı.");
+  assert.deepEqual(await sistem((q) => q.bir("select durum, son_teyit_at < now() - interval '6 months' as eski from mulkler where id = $1", [yer1])), { durum: "pasif", eski: true });
+  assert.equal(await eslesiyor(talep, yer1), false);
+  eski = kutu((await ayse.al(`/talepler/${talep}`)).body, "Eski bilgiler (1)");
+  assert.match(eski, /Güncellik dairesi · o günkü fiyat 8,9 milyon TL/); assert.match(eski, /<span class="etiket-k">Pasif<\/span>/); assert.doesNotMatch(eski, ESKI);
+  assert.equal(await soru(ayse, YER_SORUSU, yer1), "", "pasif yer için soru sorulmaz");
+  assert.equal((await ayse.gonder(`/mulkler/${yer1}/teyit`, { yanit: "evet" })).statusCode, 400, "satışta olmayan yer bu yoldan teyit edilmez");
+  // Yeniden satışa alınınca bilgi bugün teyit edilmiş olur
+  assert.equal((await ayse.gonder(`/mulkler/${yer1}/durum`, { durum: "aktif" })).statusCode, 302);
+  assert.equal(await bugunTeyitli("mulkler", yer1), true); assert.equal(await eslesiyor(talep, yer1), true);
+
+  // 7) Talebe 4 aydır dokunulmadı: sorulur ama eşleşir. 7 ay olunca eşleşmeden düşer, yerin kartında "eski arayış" olur
+  await eskit("talepler", talep, 4); await gece();
+  assert.equal(await eslesiyor(talep, yer1), true);
+  s = await soru(ayse, TALEP_SORUSU, talep);
+  assert.match(s, /Güncellik Arayan/); assert.match(s, /son teyit \d+ \S+ \d{4}/); assert.doesNotMatch(s, GIRMIYOR);
+  assert.match((await ayse.al(`/talepler/${talep}`)).body, /Bu talebe uzun süredir dokunulmadı\. 6 ayı geçerse eşleşmeden düşer\./);
+  await eskit("talepler", talep, 7); await gece();
+  assert.equal(await eslesiyor(talep, yer1), false, "teyidi 6 ayı geçen talep eşleşmez");
+  assert.equal(await eslesiyor(talep, mYer), false, "ekip eşleşmesi de güncel bilgi ister");
+  assert.match(await soru(ayse, TALEP_SORUSU, talep), GIRMIYOR);
+  assert.match(liSatiri((await ayse.al("/talepler")).body, talep), /<span class="etiket-k sari">teyidi eski<\/span>/);
+  tKart = (await ayse.al(`/talepler/${talep}`)).body;
+  assert.match(tKart, /<span class="etiket-k sari">teyidi eski<\/span>/); assert.match(tKart, /Bu talebin teyidi 6 aydan eski; bu yüzden eşleşmeye girmiyor\./);
+  assert.match(tKart, /Talebin teyidi eski olduğu için eşleşme aranmıyor/); assert.doesNotMatch(tKart, /Eski bilgiler/);
+  kart = (await ayse.al(`/mulkler/${yer1}`)).body;
+  assert.match(kart, /Rehberde bu mülke uyan güncel talep yok/);
+  const arayis = kutu(kart, "Eski arayışlar (1)");
+  assert.match(arayis, new RegExp(`href="/talepler/${talep}">Güncellik Arayan</a>`)); assert.match(arayis, /istenen bölgede · son teyit \d+ \S+ \d{4}/); assert.doesNotMatch(arayis, /\/mesaj\?/);
+  // GİZLİLİK: başka danışman kendi yerinin kartında Ayşe'nin eski arayışını görmez
+  assert.doesNotMatch((await mehmet.al(`/mulkler/${mYer}`)).body, /Güncellik Arayan|Eski arayışlar/);
+  r = await ayse.gonder(`/talepler/${talep}/teyit`, { yanit: "evet" });
+  assert.equal(bildirim(r), "Talep güncel olarak işaretlendi. 1 eşleşme bulundu.", "sayıya yalnızca danışmanın kendi yeri girer");
+  assert.equal(await eslesiyor(talep, yer1), true); assert.equal(await eslesiyor(talep, mYer), true); assert.equal(await bugunTeyitli("talepler", talep), true);
+  assert.doesNotMatch((await ayse.al(`/mulkler/${yer1}`)).body, /Eski arayışlar/);
+
+  // 8) GİZLİLİK: eski bilgi listeleri yalnızca danışmanın kendi kayıtlarından kurulur; kimse başkasının kaydını teyit edemez
+  await eskit("mulkler", mYer, 12); await gece();
+  assert.equal(await eslesiyor(talep, mYer), false);
+  assert.doesNotMatch((await ayse.al(`/talepler/${talep}`)).body, /Komşu masanın dairesi|Eski bilgiler/);
+  assert.doesNotMatch((await mudur.al(`/talepler/${talep}`)).body, /Eski bilgiler/, "yönetici kartı görür ama eski bilgi listesi kayıt sahibinindir");
+  assert.equal(await soru(ayse, YER_SORUSU, mYer), ""); assert.match(await soru(mehmet, YER_SORUSU, mYer), GIRMIYOR);
+  assert.equal((await mehmet.gonder(`/mulkler/${yer1}/teyit`, { yanit: "evet" })).statusCode, 404);
+  assert.equal((await mehmet.gonder(`/talepler/${talep}/teyit`, { yanit: "hayir" })).statusCode, 404);
+  assert.equal((await mudur.gonder(`/mulkler/${mYer}/teyit`, { yanit: "evet" })).statusCode, 403, "yönetici başkasının kaydını teyit edemez");
+  assert.equal(await bugunTeyitli("mulkler", mYer), false); assert.equal((await sistem((q) => q.bir("select durum from talepler where id = $1", [talep]))).durum, "aktif");
+
+  // 9) Toplu aktarım: tarihi yazılmamış ya da eski kayıt girer ama eşleşmez; kartından teyit edilince eşleşir
+  const dikili = await ilce("Dikili");
+  const sayfa = (basliklar, ...satirlar) => [basliklar, ...satirlar.map((o) => { for (const b of Object.keys(o)) assert.ok(basliklar.includes(b), "başlık yok: " + b); return basliklar.map((b) => o[b] ?? ""); })];
+  const yeni = gunOnce(20), bayat = gunOnce(400), gecenYil = new Date().getUTCFullYear() - 1;
+  const tarla = (o) => ({ "Satılık / Kiralık": "Satılık", "Kategori": "Arsa", "Alt tür": "Tarla", "İlçe": "Kiraz", "Fiyat": 2000000, "Para": "TL", "Durum": "Satışta", ...o });
+  const sayfalar = {
+    "Kişiler": sayfa(["Kişi No", "Ad Soyad", "Telefon"], { "Kişi No": "G1", "Ad Soyad": "Güncellik Aktarılan", "Telefon": "0555 770 00 03" }),
+    "Talepler": sayfa(["Kişi No", "Tarih", "Satılık / Kiralık", "Kategori", "İlçe", "Nottan"],
+      { "Kişi No": "G1", "Satılık / Kiralık": "Satılık", "Kategori": "Arsa", "İlçe": "Kiraz", "Nottan": "tarihsiz arayış" },
+      { "Kişi No": "G1", "Tarih": gecenYil, "Satılık / Kiralık": "Kiralık", "Kategori": "Arsa", "İlçe": "Kiraz", "Nottan": "geçen yılki arayış" },
+      { "Kişi No": "G1", "Tarih": yeni.tr, "Satılık / Kiralık": "Satılık", "Kategori": "Arsa", "İlçe": "Dikili", "Nottan": "güncel arayış" }),
+    "Mülkler": sayfa(["Başlık", "Satılık / Kiralık", "Kategori", "Alt tür", "İlçe", "Fiyat", "Para", "Durum", "Not tarihi", "Nottan"],
+      tarla({ "Başlık": "Tarihsiz tarla", "Nottan": "tarihi yazılmamış not" }),
+      tarla({ "Başlık": "Bayat tarla", "Not tarihi": bayat.tr, "Nottan": "eski not" }),
+      tarla({ "Başlık": "Arşiv tarla", "Durum": "Arşiv", "Nottan": "arşiv notu" }),
+      tarla({ "Başlık": "Güncel tarla", "İlçe": "Dikili", "Not tarihi": yeni.tr, "Nottan": "güncel not" })),
+  };
+  const konumVerisi = await sistem(async (q) => ({ iller: await q("select id, ad from iller"), ilceler: await q("select id, il_id, ad from ilceler"), mahalleler: await q("select id, ilce_id, ad from mahalleler") }));
+  await eskit("mulkler", mYer, 1); // rapordaki eşleşme sayısı sınanırken sistemde başka danışmanla bir eşleşme de bulunsun
+  const o = await sistem((q) => aktarimYaz(q, aktarimHazirla(sayfalar, { konum: konumVerisi, varsayilanDanisman: "ayse@ornek.test" }), { dosyaAdi: "guncellik.xlsx" }));
+  assert.deepEqual([o.kisi, o.talep, o.mulk, o.eskiTalep, o.eskiYer], [1, 3, 4, 2, 2], "arşivdeki yer ve güncel kayıtlar “eski” sayılmaz");
+  // Rapordaki eşleşme sayısı yalnızca kitabın danışmanının kendi kayıtları arasındakilerdir; ekip eşleşmesi sayıya girmez
+  const sayilan = await sistem((q) => q.bir(`select count(*) filter (where t.sahip_id = $1 and m.sahip_id = $1)::int as kendi, count(*)::int as hepsi
+    from eslesmeler e join talepler t on t.id = e.talep_id join mulkler m on m.id = e.mulk_id where e.gecerli`, [K.ayse]));
+  assert.equal(await eslesiyor(talep, mYer), true); assert.ok(sayilan.hepsi > sayilan.kendi && sayilan.kendi > 0);
+  assert.equal(o.eslesme, sayilan.kendi, "aktarım raporu başka danışmanların eşleşmelerini saymaz");
+  await eskit("mulkler", mYer, 12); await gece();
+  assert.equal(await eslesiyor(talep, mYer), false);
+  assert.deepEqual(o.uyarilar.map((u) => `${u.sayfa}:${u.satir}:${u.neden}`), ["Talepler:2:tarih yazılmamış: talep, kartından teyit edilene kadar eşleşmeye girmez", "Mülkler:2:not tarihi yazılmamış: yer, kartından teyit edilene kadar eşleşmeye girmez"]);
+  const tid = async (notu) => (await sistem((q) => q.bir("select id from talepler where notlar = $1 and sahip_id = $2", [notu, K.ayse]))).id;
+  const mid = async (baslik) => (await sistem((q) => q.bir("select id from mulkler where baslik = $1 and sahip_id = $2", [baslik, K.ayse]))).id;
+  const tTarihsiz = await tid("tarihsiz arayış"), tGecenYil = await tid("geçen yılki arayış"), tGuncel = await tid("güncel arayış");
+  const mTarihsiz = await mid("Tarihsiz tarla"), mBayat = await mid("Bayat tarla"), mArsiv = await mid("Arşiv tarla"), mGuncel = await mid("Güncel tarla");
+  assert.deepEqual([await teyitTarihi("talepler", tTarihsiz), await teyitTarihi("talepler", tGecenYil), await teyitTarihi("talepler", tGuncel)], [null, `${gecenYil}-01-01`, yeni.iso]);
+  assert.deepEqual([await teyitTarihi("mulkler", mTarihsiz), await teyitTarihi("mulkler", mBayat), await teyitTarihi("mulkler", mArsiv), await teyitTarihi("mulkler", mGuncel)], [null, bayat.iso, null, yeni.iso]);
+  assert.equal((await sistem((q) => q.bir("select to_char(son_temas_at, 'YYYY-MM-DD') as t from kisiler where ad = 'Güncellik Aktarılan'"))).t, yeni.iso, "yalnızca yılı yazılı talep kişinin son temas tarihini belirlemez");
+  assert.equal(await eslesiyor(tGuncel, mGuncel), true, "güncel talep güncel yerle eşleşir");
+  // Yeni eşleşme ana ekranda görünür; yerin bilgisi eskiyince gece hesabı beklenmeden oradan da düşer
+  const yeniEslesme = async () => kutu((await ayse.al("/")).body, "Yeni eşleşmeler").includes(mGuncel);
+  assert.equal(await yeniEslesme(), true);
+  await eskit("mulkler", mGuncel, 10);
+  assert.equal(await eslesiyor(tGuncel, mGuncel), true); assert.equal(await yeniEslesme(), false);
+  assert.match((await ayse.al(`/talepler/${tGuncel}`)).body, /Uygun mülkler \(0\)/);
+  assert.equal(bildirim(await ayse.gonder(`/mulkler/${mGuncel}/teyit`, { yanit: "evet" })), "Yer güncel olarak işaretlendi. 1 eşleşme bulundu.");
+  for (const m of [mTarihsiz, mBayat, mArsiv]) assert.equal(await eslesiyor(tTarihsiz, m), false);
+  // Ana ekran: tarihi bilinmeyen ve eski kayıtlar sorulur; güncel ve arşivdeki sorulmaz
+  s = await soru(ayse, TALEP_SORUSU, tTarihsiz);
+  assert.match(s, /Güncellik Aktarılan/); assert.match(s, /son teyit bilinmiyor/); assert.match(s, GIRMIYOR);
+  assert.match(await soru(ayse, TALEP_SORUSU, tGecenYil), GIRMIYOR); assert.equal(await soru(ayse, TALEP_SORUSU, tGuncel), "");
+  s = await soru(ayse, YER_SORUSU, mTarihsiz);
+  assert.match(s, /Tarihsiz tarla · bilgi tarihi bilinmiyor/); assert.match(s, GIRMIYOR);
+  assert.match(await soru(ayse, YER_SORUSU, mBayat), GIRMIYOR); assert.equal(await soru(ayse, YER_SORUSU, mArsiv), ""); assert.equal(await soru(ayse, YER_SORUSU, mGuncel), "");
+  kart = (await ayse.al(`/mulkler/${mTarihsiz}`)).body;
+  assert.match(kart, /<dt>Bilgi tarihi<\/dt><dd>bilinmiyor<\/dd>/); assert.match(kart, /Bu yerin bilgisinin tarihi bilinmiyor; bu yüzden eşleşmeye girmiyor\./);
+  tKart = (await ayse.al(`/talepler/${tTarihsiz}`)).body;
+  assert.match(tKart, /<dt>Son teyit<\/dt><dd>bilinmiyor<\/dd>/); assert.match(tKart, /Bu talebin ne zaman söylendiği bilinmiyor; bu yüzden eşleşmeye girmiyor\./);
+  // Talep teyit edilir: yerler hâlâ eski olduğu için eşleşme çıkmaz, ama üçü de bilgi olarak görünür
+  r = await ayse.gonder(`/talepler/${tTarihsiz}/teyit`, { yanit: "evet" });
+  assert.equal(bildirim(r), "Talep güncel olarak işaretlendi.");
+  eski = kutu((await ayse.al(`/talepler/${tTarihsiz}`)).body, "Eski bilgiler (3)");
+  assert.match(eski, /Bayat tarla[\s\S]*Tarihsiz tarla/, "tarihi bilinen üstte, bilinmeyen altta"); assert.match(eski, /Arşiv tarla/); assert.match(eski, /bilgi tarihi bilinmiyor/); assert.match(eski, /<span class="etiket-k">Pasif<\/span>/);
+  // Yer teyit edilir: eşleşme çıkar
+  r = await ayse.gonder(`/mulkler/${mTarihsiz}/teyit`, { yanit: "evet" });
+  assert.equal(bildirim(r), "Yer güncel olarak işaretlendi. 1 eşleşme bulundu.");
+  assert.equal(await eslesiyor(tTarihsiz, mTarihsiz), true);
+  tKart = (await ayse.al(`/talepler/${tTarihsiz}`)).body;
+  assert.match(tKart, /Uygun mülkler \(1\)/); assert.match(tKart, /<h2>Eski bilgiler \(2\)/);
+
+  // 10) Eski görüşme: bir ilçeyi 6 aydan uzun süre önce ya da tarihi bilinmeyen bir görüşmede soran kişi "alabilir"
+  //     listesine girmez; "bu ilçeyi eskiden soranlar" diye ayrı gösterilir
+  const soran = async (ad, tel, tarih) => { const id = idAl(await ayse.gonder("/kisiler", kisiFormu(ad, tel))); assert.equal((await ayse.gonder(`/kisiler/${id}/gorusme`, { tarih, ilce_id: String(kiraz.ilce), kategori: "arsa", islem: "satilik", notu: ad + " tarla sordu" })).statusCode, 302); return id; };
+  await soran("Yeni Soran", "0555 770 00 11", gunOnce(20).iso); await soran("Eski Soran", "0555 770 00 12", gunOnce(250).iso);
+  const tarihsizSoran = await soran("Tarihsiz Soran", "0555 770 00 13", bugun());
+  await sistem((q) => q("update gorusmeler set tarih = null where kisi_id = $1", [tarihsizSoran]));
+  kart = (await ayse.al(`/mulkler/${mTarihsiz}`)).body;
+  let adaylar = kutu(kart, "Talebi yok ama alabilir");
+  assert.match(adaylar, /Yeni Soran/); assert.match(adaylar, /bu ilçede yakın zamanda görüşüldü/); assert.doesNotMatch(adaylar, /Eski Soran|Tarihsiz Soran/);
+  let eskiler = kutu(kart, "Bu ilçeyi eskiden soranlar (2)");
+  assert.match(eskiler, /Eşleşme değil, bilgi/); assert.match(eskiler, /Eski Soran[\s\S]*Tarihsiz Soran/, "tarihi bilinen üstte"); assert.match(eskiler, /tarihi bilinmiyor/); assert.match(eskiler, /Eski Soran tarla sordu/);
+  assert.doesNotMatch(eskiler, /Yeni Soran|\/mesaj\?/);
+  // "Kim alır?" ekranında da aynı ayrım
+  const kimAlir = (await ayse.al(`/kim-alir?ara=1&islem=satilik&kategori=arsa&alt_tur=tarla&il_id=35&ilce_id=${kiraz.ilce}&fiyat_tutar=2000000&fiyat_para=TRY`)).body;
+  assert.match(kutu(kimAlir, "Uygun alıcılar (1)"), /Güncellik Aktarılan/);
+  adaylar = kutu(kimAlir, "Talebi yok ama alabilir"); eskiler = kutu(kimAlir, "Bu ilçeyi eskiden soranlar (2)");
+  assert.match(adaylar, /Yeni Soran/); assert.doesNotMatch(adaylar, /Eski Soran|Tarihsiz Soran/); assert.match(eskiler, /Eski Soran/); assert.match(eskiler, /Tarihsiz Soran/);
+  // Bilgisi eskimiş yer teyit edilene kadar kimseye önerilmez
+  assert.doesNotMatch((await ayse.al(`/mulkler/${mBayat}`)).body, /Talebi yok ama alabilir|Bu ilçeyi eskiden soranlar|Eski arayışlar/);
+  // GİZLİLİK: başka danışman kendi tarlasının kartında Ayşe'nin kişilerini hiçbir listede görmez
+  const mTarla = idAl(await mehmet.gonder("/mulkler", { islem: "satilik", kategori: "arsa", alt_tur: "tarla", il_id: "35", ilce_id: String(kiraz.ilce), fiyat_tutar: "2.000.000", fiyat_para: "TRY", ofis_mulku: "1", baslik: "Komşu masanın tarlası" }));
+  assert.doesNotMatch((await mehmet.al(`/mulkler/${mTarla}`)).body, /Soran|eskiden soranlar|Güncellik/);
+
+  // 11) Süreler ayardan gelir (yalnızca sistem sahibi değiştirir); sorma süresi düşme süresini geçemez
+  const ayar = (ek) => patron.gonder("/yonetim/ayarlar", { ag_oturum_konum: "45", ag_oturum_ozellik: "40", ag_oturum_alt_tur: "15", ag_ticari_konum: "35", ag_ticari_ozellik: "50", ag_ticari_alt_tur: "15", kb_tam: "45", kb_komsu_mahalle: "32", kb_ayni_ilce: "18", kb_komsu_ilce: "7",
+    butce_payi: "10", sinir_a: "80", sinir_b: "60", sinir_c: "40", gunluk_mesaj_siniri: "20", aranmayan_gun: "60", talep_teyit_ay: "3", talep_gecerlilik_ay: "6", mulk_teyit_ay: "6", mulk_gecerlilik_ay: "9", ...ek });
+  r = await ayar({ mulk_teyit_ay: "10" });
+  assert.equal(r.statusCode, 400); assert.match(r.body, /sorma süresi, eşleşmeden düşme süresinden uzun olamaz/);
+  assert.equal((await ayar({ talep_teyit_ay: "7" })).statusCode, 400);
+  assert.equal((await ayar({ mulk_gecerlilik_ay: "" })).statusCode, 400, "süre boş bırakılamaz");
+  const ayarEkrani = (await patron.al("/yonetim/ayarlar")).body;
+  for (const ad of ["talep_teyit_ay", "talep_gecerlilik_ay", "mulk_teyit_ay", "mulk_gecerlilik_ay"]) assert.match(ayarEkrani, new RegExp(`name="${ad}"`));
+  assert.equal(JSON.parse((await ayse.al("/yardim/guncellik")).body).baslik, "Güncel bilgi kuralı");
+  assert.equal(await eslesiyor(tTarihsiz, mBayat), false);
+  assert.equal((await ayar({ mulk_gecerlilik_ay: "18" })).statusCode, 302);
+  assert.equal(await eslesiyor(tTarihsiz, mBayat), true, "süre 18 aya çıkınca 400 günlük not yeniden eşleşmeye girer");
+  assert.equal((await patron.gonder("/yonetim/ayarlar/varsayilan")).statusCode, 302);
+  assert.equal(await eslesiyor(tTarihsiz, mBayat), false, "başlangıç değerine (9 ay) dönülünce yeniden düşer");
+
+  // Sonraki sınamalar için ortalık toplanır: eski kayıtlar "hayır" yanıtıyla kapatılır
+  r = await ayse.gonder(`/talepler/${tGecenYil}/teyit`, { yanit: "hayir" });
+  assert.equal(bildirim(r), "Talep kapatıldı."); assert.equal((await sistem((q) => q.bir("select durum from talepler where id = $1", [tGecenYil]))).durum, "kapandi");
+  assert.equal(bildirim(await ayse.gonder(`/mulkler/${mBayat}/teyit`, { yanit: "hayir" })), "Yer pasife alındı.");
+  assert.equal(bildirim(await mehmet.gonder(`/mulkler/${mYer}/teyit`, { yanit: "hayir" })), "Yer pasife alındı.");
+  for (const [t, baslik, id] of [[ayse, YER_SORUSU, mBayat], [ayse, TALEP_SORUSU, tGecenYil], [mehmet, YER_SORUSU, mYer]]) assert.equal(await soru(t, baslik, id), "");
 });
 
 test("üyelik: davet → e-posta ile şifre belirleme → yönetici onayı → giriş; yanlış şifre ve onaysız giriş reddedilir", async () => {
@@ -697,6 +1143,10 @@ test("ayrılan danışman: hesap kapanır, rehberi devredilir, çakışan numara
   assert.equal((await mudur.gonder(`/yonetim/kullanici/${K.mehmet}/devret`, { hedef: K.ayse })).statusCode, 403, "devri yalnızca sistem sahibi yapar");
   assert.equal((await patron.gonder(`/yonetim/kullanici/${K.mehmet}/devret`, { hedef: K.ayse })).statusCode, 302);
   assert.equal((await ayse.al(`/kisiler/${V.burak}`)).statusCode, 200, "devralan danışman artık görür");
+  // Ayrılanın yanıtlamadığı "bu kim?" sorusu devralanın listesini doldurmaz; "kim olduğu bilinmiyor" diye ayrı durur
+  assert.deepEqual(await sistem((q) => q.bir("select sahip_id, kaynak_durumu, kaynak_notu from mulkler where id = $1", [V.mehmetAcik])), { sahip_id: K.ayse, kaynak_durumu: "bilinmiyor", kaynak_notu: "Perihan Hanım" });
+  const kontrol = (await ayse.al("/kontrol")).body;
+  assert.match(/id="hatirlanmayan"[\s\S]*/.exec(kontrol)[0], /Mehmet&#39;in açık sorusu/); assert.doesNotMatch(kontrol.split('id="hatirlanmayan"')[0], /Mehmet&#39;in açık sorusu/);
   assert.equal((await sistem((q) => q("select 1 from kisiler where sahip_id = $1", [K.mehmet]))).length, 0);
   assert.ok((await sistem((q) => q("select 1 from eslesmeler where gecerli and talep_sahip_id <> mulk_sahip_id"))).length === 0);
 });
