@@ -148,17 +148,20 @@ adlara yazılmış açıklamalar da işlenerek o danışmanın ayrı veri taban�
 - Ayrı kitap, ayrı klasör: proje dosyalarında `satal-aktarim/` altında danışmanın adını taşıyan klasör (kitap, onu
   üreten betikler ve döküm). Sadık'ın kitabına karıştırılmadı; Satal'a o danışmanın kendi e-postasıyla yüklenecek
   (danışmanlar birbirini görmez). Gerçek kişi verisi olduğu için depoda DEĞİL.
-- 4.602 kişi (yalnızca cep numarası; adlar değiştirilmedi). Adlardaki açıklamalardan 1.031 geçmiş ilgi ("… için
-  aradı"; tarihsiz olduğu için eşleşmez, bilgi olarak durur) ve 368 mülk satırı ("… yeri var / sahibi") çıktı.
-  Mülklerin hepsi "Arşiv" (tarihi yok), 237'si yüklenecek; ilçesi yazmayanlar yüklenmez. Talep çıkmadı. Kişinin yerin
-  sahibi mi arayanı mı olduğu yazmayan 148 kayıtta tahmin yapılmadı; ayrı sayfada bekliyor.
+- 4.602 kişi (yalnızca cep numarası; adlar değiştirilmedi). Adlardaki açıklamalardan 207 talep, 810 geçmiş ilgi ve
+  425 mülk satırı çıktı. Kural (Sadık, 01.12.2026): adda "… istiyor / arıyor / için aradı" yazıyor, ilçe ve tür
+  belliyse talep olur (tarihsiz; teyit edilene kadar eşleşmez); ilan için arayanlar ve ilçesi ya da türü yazmayanlar
+  geçmiş ilgide kalır. Danışman kiralık çalışmıyor: kiralık arayanlar (48) alınmadı. Sadık'ın "adlarda yer bilgisi
+  var, hepsine bak" uyarısıyla kaydı açılmamış adlar tek tek okundu; 91 kişinin satırları elle verildi. Mülklerin hepsi
+  "Arşiv" (tarihi yok), 267'si yüklenecek; ilçesi yazmayanlar yüklenmez. Sahibi mi arayanı mı olduğu yazmayan 148 kayıtta
+  tahmin yapılmadı; ayrı sayfada bekliyor.
 - Sadık'ın kararları (01.12.2026, üç soru yanıtlandı): iki rehberde de olan kişiler iki rehberde de kalır (436 kişi;
   listesi yalnızca Sadık için ayrı bir dosyada, danışmanın kitabına ve Sheets'ine yazılmadı). Danışmanın ailesi ve
   yakınları da aktarılır. En çok aranan ilan şirketin eski bir projesiymiş; Sadık'ın değerlendirmesiyle o ilan için
   arayan 205 kişi "olursa alır" tipiyle, bir alım gücü ve çalışma bölgesiyle işaretlendi (ayrıntı kitabın Okuyun
   sayfasında). Böylece o bölgede uygun fiyatlı bir yer girildiğinde "talebi yok ama alabilir" listesinde çıkarlar.
-- Potansiyeller danışmana soruluyor: adlardan çıkan arayanlar (826), yeri olanlar (368), o ilan için arayanlar
-  (205), yatırımcılar (58) ve rolü belli olmayanlar (148) bir Google Sheets dosyasına dizildi; danışman "hâlâ arıyor
+- Potansiyeller danışmana soruluyor: adlardan çıkan arayanlar (812), yeri olanlar (425), o ilan için arayanlar
+  (205), yatırımcılar (60) ve rolü belli olmayanlar (148) bir Google Sheets dosyasına dizildi; danışman "hâlâ arıyor
   mu, satışta mı, bütçe ne" sütunlarını dolduracak, eksikleri ekleyecek. Dosya Sadık'ın Drive'ında (adı danışmanın
   adıyla başlar, "… potansiyel kişiler (Satal)"); Claude kimseyle paylaşmadı, paylaşmayı Sadık yapar. İçinde yalnızca
   o danışmanın kendi rehberi var. Yanıtlar "Kişi No" ile geri okunur ve kitaba işlenir ("hâlâ arıyor" → talep,
