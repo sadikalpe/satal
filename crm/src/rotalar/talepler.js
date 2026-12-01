@@ -3,11 +3,12 @@ import { islem } from "../db.js";
 import { html, nitelik, satirli } from "../lib/html.js";
 import { sayfa, ampul, alan, csrfAlani, bos, PARA, danismanEtiketi } from "../gorunum/duzen.js";
 import { bolgeSecici, bolgeleriOku } from "../gorunum/konum.js";
-import { eslesmeSatiri, talepTarifi, butceYaz, olcutMetni, kapsamSecici, sayfalama, kisiSecici, kutular, aliciTipiAdi, ISLEM_ADI, TALEP_DURUMU } from "../gorunum/parcalar.js";
+import { eslesmeSatiri, talepTarifi, butceYaz, olcutMetni, kapsamSecici, sayfalama, kisiSecici, kutular, aliciTipiAdi, ISLEM_ADI, TALEP_DURUMU, MULK_DURUMU } from "../gorunum/parcalar.js";
 import { TALEP_KATEGORILERI, kategori, kategoriAdi, altTurAdi, talepOlcutleri, kalip, ALICI_TIPLERI, aliciTipi } from "../alan/kategoriler.js";
 import { konumYukle, kurAl, dolaraSabitle, kaydet, KullaniciHatasi, kapsamOku, danismanlarAl, yoneticiMi, ayarlarAl } from "../servis/ortak.js";
 import { talepIcinHesapla } from "../servis/eslesme.js";
-import { talebinMulkleri } from "../servis/liste.js";
+import { talebinMulkleri, talebinEskiYerleri } from "../servis/liste.js";
+import { guncelMi, talepGuncelMi, gecerlilikAyi } from "../alan/eslestirme.js";
 import { talepSil } from "../servis/silme.js";
 import { metin, dizi, sayi, secim, uuidMi, isaretli } from "../lib/form.js";
 import { sayiYaz, tarihYaz, paraYaz, neKadarOnce } from "../lib/metin.js";
@@ -111,6 +112,7 @@ export default async function (app) {
   app.get("/talepler", async (req, reply) => {
     const s = req.query, kap = kapsamOku(req), konum = await konumYukle();
     const durum = secim(s.durum, ["aktif", "beklemede", "kapandi", "hepsi"], "aktif"), no = Math.max(1, Number(s.sayfa) || 1);
+    const ayarlar = await ayarlarAl();
     const v = await islem(req.kullanici, async (q) => {
       const kosul = ["t.silindi_at is null", "k.silindi_at is null"], p = [];
       if (kap.sahipId) { p.push(kap.sahipId); kosul.push(`t.sahip_id = $${p.length}`); }
@@ -126,7 +128,7 @@ export default async function (app) {
         ${kapsamSecici(v.danismanlar, kap.kimin)}<button class="dugme ikincil">Göster</button></form>
       <div class="kart">${v.liste.length ? html`<ul class="liste">${v.liste.slice(0, SAYFA).map((t) => html`<li>
         <div class="govde"><a class="ad" href="/talepler/${t.id}">${t.kisi_ad}</a><small>${ISLEM_ADI[t.islem]} · ${talepTarifi(t, konum)}</small>
-          <div class="etiketler">${t.durum !== "aktif" ? html`<span class="etiket-k">${TALEP_DURUMU[t.durum]}</span>` : ""}${t.alici_tipi !== "oturum" ? html`<span class="etiket-k bilgi">${aliciTipiAdi(t.alici_tipi)}</span>` : ""}${t.sahip_id !== req.kullanici.id ? danismanEtiketi(v.danismanlar.get(t.sahip_id)) : ""}</div></div>
+          <div class="etiketler">${t.durum !== "aktif" ? html`<span class="etiket-k">${TALEP_DURUMU[t.durum]}</span>` : t.durum === "aktif" && !talepGuncelMi(t, ayarlar) ? html`<span class="etiket-k sari">teyidi eski</span>` : ""}${t.alici_tipi !== "oturum" ? html`<span class="etiket-k bilgi">${aliciTipiAdi(t.alici_tipi)}</span>` : ""}${t.sahip_id !== req.kullanici.id ? danismanEtiketi(v.danismanlar.get(t.sahip_id)) : ""}</div></div>
         <div class="yan">${t.mulk ? html`<span class="sayac">${t.mulk} mülk</span>` : ""}</div></li>`)}</ul>` : bos("Bu görünümde talep yok.", html`<a class="dugme" href="/talepler/yeni">Talep ekle</a>`)}</div>
       ${sayfalama(req, no, v.liste.length > SAYFA)}` }));
   });
@@ -153,13 +155,15 @@ export default async function (app) {
   // "Hâlâ arıyor mu?" sorusunun yanıtı
   app.post("/talepler/:id/teyit", async (req, reply) => {
     const evet = req.form.yanit !== "hayir";
-    await islem(req.kullanici, async (q) => {
+    const n = await islem(req.kullanici, async (q) => {
       const t = kendiTalebi(await talepGetir(q, req.params.id), req);
       if (evet) await q("update talepler set son_teyit_at = now() where id = $1", [t.id]);
-      else { await q("update talepler set durum = 'kapandi', guncelleme_at = now() where id = $1", [t.id]); await talepIcinHesapla(q, t.id); }
+      else await q("update talepler set durum = 'kapandi', guncelleme_at = now() where id = $1", [t.id]);
       await kaydet(q, req, "talep_teyit", "talep", t.id, { yanit: evet ? "evet" : "hayir" });
+      // Teyidi eskimiş talep eşleşmeden düşmüştü; teyit edilince yeniden eşleştirilir
+      return talepIcinHesapla(q, t.id);
     });
-    return reply.bildir(evet ? "Talep güncel olarak işaretlendi." : "Talep kapatıldı.").redirect(req.headers.referer ? new URL(req.headers.referer).pathname : "/");
+    return reply.bildir(evet ? `Talep güncel olarak işaretlendi.${n ? ` ${n} eşleşme bulundu.` : ""}` : "Talep kapatıldı.").redirect(req.headers.referer ? new URL(req.headers.referer).pathname : "/");
   });
   app.post("/talepler/:id/durum", async (req, reply) => {
     const durum = secim(req.form.durum, Object.keys(TALEP_DURUMU));
@@ -193,16 +197,19 @@ export default async function (app) {
       const mulkler = await talebinMulkleri(q, t, "kendi");
       if (benim) await q.sistem(() => q("update eslesmeler set durum = 'goruldu' where talep_id = $1 and durum = 'yeni' and talep_sahip_id = $2 and mulk_sahip_id = $2", [t.id, ben]));
       return { t, benim, mulkler, ekip: yoneticiMi(req.kullanici) ? await talebinMulkleri(q, t, "ekip") : [], danismanlar: await danismanlarAl(q, req),
+        // Bilgisi eskimiş ya da pasife alınmış yerler eşleşme değildir; talep güncelse ayrı bir bilgi listesinde gösterilir
+        eskiYerler: benim && t.durum === "aktif" && talepGuncelMi(t, ayarlar) ? await talebinEskiYerleri(q, t, ben) : [],
         kisi: await q.bir("select id, ad, alim_gucu_tutar, alim_gucu_para from kisiler where id = $1", [t.kisi_id]) };
     });
     const { t, benim } = v;
     const olcutler = Object.entries(t.kriterler || {}).filter(([a]) => !a.startsWith("_")).map(([a, i]) => olcutMetni(a, i)).filter(Boolean);
     const turler = (t.alt_turler || []).map((x) => { const [k, a] = x.split(":"); return altTurAdi(k, a); });
-    const eski = new Date(t.son_teyit_at) < new Date(Date.now() - ayarlar.talep_teyit_ay * 30 * 864e5);
+    const guncel = talepGuncelMi(t, ayarlar), eski = !guncelMi(t.son_teyit_at, ayarlar.talep_teyit_ay);
+    const sinirAy = gecerlilikAyi(ayarlar, "talep");
     return reply.sayfa(sayfa(req, { baslik: "Talep · " + t.kisi_ad, geri: { yol: "/kisiler/" + t.kisi_id, ad: t.kisi_ad }, icerik: html`
       <div class="kart">
         <div class="baslik-satiri"><h1><a href="/kisiler/${t.kisi_id}">${t.kisi_ad}</a> ne arıyor?</h1>${benim ? html`<a class="dugme ikincil kucuk" href="/talepler/${t.id}/duzenle">Düzenle</a>` : ""}</div>
-        <div class="etiketler"><span class="etiket-k${t.durum === "aktif" ? " iyi" : ""}">${TALEP_DURUMU[t.durum]}</span><span class="etiket-k bilgi">${aliciTipiAdi(t.alici_tipi)}</span>${t.silindi_at ? html`<span class="etiket-k uyari">silindi</span>` : ""}${!benim && t.sahip_id !== ben ? danismanEtiketi(v.danismanlar.get(t.sahip_id)) : ""}</div>
+        <div class="etiketler"><span class="etiket-k${t.durum === "aktif" ? " iyi" : ""}">${TALEP_DURUMU[t.durum]}</span>${t.durum === "aktif" && !guncel ? html`<span class="etiket-k sari">teyidi eski</span>` : ""}<span class="etiket-k bilgi">${aliciTipiAdi(t.alici_tipi)}</span>${t.silindi_at ? html`<span class="etiket-k uyari">silindi</span>` : ""}${!benim && t.sahip_id !== ben ? danismanEtiketi(v.danismanlar.get(t.sahip_id)) : ""}</div>
         <dl class="tanim">
           <dt>İşlem</dt><dd>${t.islem === "kiralik" ? "Kiralamak istiyor" : "Satın almak istiyor"}</dd>
           <dt>Aradığı</dt><dd>${t.kategoriler.map(kategoriAdi).join(", ")}${turler.length ? " · " + turler.join(", ") : ""}</dd>
@@ -212,17 +219,22 @@ export default async function (app) {
           ${t.en_az_kazanc != null ? html`<dt>En az kazanç</dt><dd>%${sayiYaz(t.en_az_kazanc, 1)}</dd>` : ""}
           ${(t.odeme || []).length ? html`<dt>Ödeme</dt><dd>${t.odeme.map((x) => ODEME.find((o) => o.kod === x)?.ad || x).join(", ")}</dd>` : ""}
           ${t.notlar ? html`<dt>Notlar</dt><dd>${satirli(t.notlar)}</dd>` : ""}
-          <dt>Son teyit</dt><dd>${neKadarOnce(t.son_teyit_at)}</dd>
+          <dt>Son teyit</dt><dd>${t.son_teyit_at ? `${tarihYaz(t.son_teyit_at)} (${neKadarOnce(t.son_teyit_at)})` : "bilinmiyor"}</dd>
         </dl>
-        ${benim && eski && t.durum === "aktif" ? html`<div class="uyari-kutu">Bu talebe uzun süredir dokunulmadı. Kişi hâlâ arıyor mu, bütçesi aynı mı?
+        ${benim && eski && t.durum === "aktif" ? html`<div class="uyari-kutu">${guncel ? `Bu talebe uzun süredir dokunulmadı. ${sinirAy} ayı geçerse eşleşmeden düşer.` : t.son_teyit_at ? `Bu talebin teyidi ${sinirAy} aydan eski; bu yüzden eşleşmeye girmiyor.` : "Bu talebin ne zaman söylendiği bilinmiyor; bu yüzden eşleşmeye girmiyor."} Kişi hâlâ arıyor mu, bütçesi aynı mı? ${ampul("guncellik")}
           <form method="post" action="/talepler/${t.id}/teyit" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk" name="yanit" value="evet">Evet, güncel</button> <button class="dugme kucuk sade" name="yanit" value="hayir">Hayır, kapat</button></form></div>` : ""}
         ${benim ? html`<form method="post" action="/talepler/${t.id}/durum" class="satir-form">${csrfAlani(req)}<select name="durum" aria-label="Durum">${Object.entries(TALEP_DURUMU).map(([k, a]) => html`<option value="${k}"${nitelik("selected", t.durum === k)}>${a}</option>`)}</select> <button class="dugme ikincil kucuk">Durumu değiştir</button></form>` : ""}
       </div>
       <div class="kart"><h2>Uygun mülkler (${v.mulkler.length}) ${ampul("puan")}</h2>
         ${v.mulkler.length ? html`<ul class="liste">${v.mulkler.map((e) => eslesmeSatiri(e, { yon: "mulk", konum,
           ekDugme: benim ? html`<a class="dugme kucuk" href="/mesaj?kisi=${t.kisi_id}&mulk=${e.mulk_id}&talep=${t.id}">Mesaj</a><form method="post" action="/talepler/${t.id}/reddet" class="satir-form">${csrfAlani(req)}<button class="baglanti-dugme" name="mulk" value="${e.mulk_id}" data-onay="Bu mülk listeden kaldırılsın mı?">ilgilenmiyor</button></form>` : "" }))}</ul>`
-          : html`<p class="soluk">${t.durum === "aktif" ? "Elinizde bu talebe uyan mülk yok. Uygun bir mülk girildiğinde burada ve ana ekranda görünür." : "Talep açık olmadığı için eşleşme aranmıyor."}</p>`}
+          : html`<p class="soluk">${t.durum !== "aktif" ? "Talep açık olmadığı için eşleşme aranmıyor." : !guncel ? "Talebin teyidi eski olduğu için eşleşme aranmıyor. Kişi hâlâ arıyorsa yukarıdan teyit edin." : "Elinizde bu talebe uyan, bilgisi güncel mülk yok. Uygun bir mülk girildiğinde burada ve ana ekranda görünür."}</p>`}
       </div>
+      ${v.eskiYerler.length ? html`<div class="kart"><h2>Eski bilgiler (${v.eskiYerler.length}) ${ampul("guncellik")}</h2><p class="soluk">Eşleşme değil, bilgi: bu yerlerin bilgisi ${gecerlilikAyi(ayarlar, "mulk")} aydan eski ya da yer pasif. Hâlâ satışta mı bilinmiyor; fiyat o günün fiyatıdır. Sahibine ya da getirene sorup teyit ederseniz eşleşmeye girer.</p>
+        <ul class="liste">${v.eskiYerler.slice(0, 15).map((m) => html`<li><div class="govde"><a class="ad" href="/mulkler/${m.id}">${m.mulk_tarifi}</a><small>${m.baslik ? m.baslik + " · " : ""}${m.fiyat_tutar != null ? "o günkü fiyat " + m.fiyat_yazi : "fiyatı yazılmamış"}</small>
+          <div class="neden">${m.konum_metni} · bilgi tarihi ${m.son_teyit_at ? tarihYaz(m.son_teyit_at) : "bilinmiyor"}</div>
+          <div class="etiketler">${m.durum === "pasif" ? html`<span class="etiket-k">${MULK_DURUMU.pasif}</span>` : html`<span class="etiket-k sari">bilgisi eski</span>`}</div></div></li>`)}</ul>
+        ${v.eskiYerler.length > 15 ? html`<p class="soluk">ve ${v.eskiYerler.length - 15} kayıt daha.</p>` : ""}</div>` : ""}
       ${v.ekip.length ? html`<div class="kart"><h2>Ekip eşleşmeleri (${v.ekip.length}) ${ampul("ekip_eslesmeleri")}</h2><p class="soluk">Başka danışmanların mülkleri. Bu bölümü yalnızca yöneticiler görür.</p>
         <ul class="liste">${v.ekip.map((e) => eslesmeSatiri(e, { yon: "mulk", konum, danisman: v.danismanlar.get(e.mulk_sahip_id) }))}</ul><p><a href="/yonetim/ekip-eslesmeleri">Ekip eşleşmeleri ekranına git ›</a></p></div>` : ""}
       ${(t.sahip_id === ben || req.kullanici.rol === "sahip") && !t.silindi_at ? html`<form method="post" action="/talepler/${t.id}/sil">${csrfAlani(req)}<button class="dugme tehlike kucuk" data-onay="Talep silinsin mi?">Talebi sil</button></form>` : ""}` }));

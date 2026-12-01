@@ -283,11 +283,11 @@ test("aktarım (yeni düzen): geçmiş ilgiler, çok ilçeli talep ve aranacakla
   const [t1, t2, t3] = p.talepler;
   assert.deepEqual(t1.bolgeler, [{ ilce: 1826, mahalle: null }, { ilce: 1780, mahalle: null }], "birden çok ilçe; tekrar atılır");
   assert.equal(t1.notlar, "yola yakın olsun\nMahalle: Yenigün", "çok ilçeli talepte mahalle nota düşer");
-  assert.equal(t1.tarih, "2026-10-01");
+  assert.deepEqual([t1.tarih, t1.tarih_yaklasik], ["2026-10-01", false]);
   assert.deepEqual(t1.alt_turler, []);
   assert.equal(t1.butce_max, 3000000);
   assert.deepEqual(t2.bolgeler, [{ ilce: 1780, mahalle: 10 }]);
-  assert.equal(t2.tarih, null, "yalnızca yıl yazılı talep tarihi kullanılmaz");
+  assert.deepEqual([t2.tarih, t2.tarih_yaklasik], ["2025-01-01", true], "yalnızca yıl yazılı talep: o yılın başı sayılır ve yaklaşık diye işaretlenir");
   assert.equal(t2.kisi, feride);
   assert.deepEqual(t3.bolgeler, [{ ilce: 1780, mahalle: 10 }, { ilce: 1780, mahalle: 11 }, { ilce: 1780, mahalle: null }], "tek ilçede birden çok mahalle: her biri ayrı bölge; tanınmayan mahalle ilçenin tamamı olur");
   assert.equal(t3.notlar, "yola cephesi olsun\nMahalle: Narnia");
@@ -324,9 +324,48 @@ test("aktarım (yeni düzen): mülkün durumu, ada / parsel, özellikleri, kimde
   assert.ok(p.uyarilar.some((u) => u.sayfa === "Mülkler" && u.satir === 3 && /getiren “K9”/.test(u.neden)));
 });
 
+test("aktarım (güncel bilgi kuralı): talebin ve yerin tarihi bilgi tarihi olur; tarihi yazılmamış talep ve satıştaki yer uyarıyla girer, arşivdeki ve satılmış yer için uyarı verilmez", () => {
+  const talep = (o) => satir(TALEP2, { "Kişi No": "K1", "Satılık / Kiralık": "Satılık", "Kategori": "Arsa", "İlçe": "Menderes", ...o });
+  const mulk = (o) => satir(MULK2, { "Satılık / Kiralık": "Satılık", "Kategori": "Arsa", "Alt tür": "Tarla", "İlçe": "Menderes", "Para": "TL", ...o });
+  const p = aktarimHazirla(xlsxOku(xlsx({
+    "Kişiler": [KISI2, satir(KISI2, { "Kişi No": "K1", "Ad Soyad": "Feride Emlakçı", "Telefon": "0555 000 00 01" })],
+    "Talepler": [TALEP2, talep({ "Tarih": "14.08.2026" }), talep({ "Tarih": 2024 }), talep({}), talep({ "Tarih": "geçen yaz" })],
+    "Mülkler": [MULK2,
+      mulk({ "Başlık": "Tarihli", "Durum": "Satışta", "Not tarihi": "14.08.2026" }),
+      mulk({ "Başlık": "Yalnızca yılı yazılı", "Durum": "Satışta", "Not tarihi": 2023 }),
+      mulk({ "Başlık": "Tarihsiz" }),
+      mulk({ "Başlık": "Tarihsiz, opsiyonlu", "Durum": "Opsiyonlu" }),
+      mulk({ "Başlık": "Tarihsiz, arşivde", "Durum": "Arşiv" }),
+      mulk({ "Başlık": "Tarihsiz, satılmış", "Durum": "Satıldı" }),
+      mulk({ "Başlık": "Tarihi okunamayan", "Durum": "Satışta", "Not tarihi": "geçen yaz" })],
+  })), { konum: KONUM, varsayilanDanisman: "sadik@ornek.test" });
+  assert.deepEqual(p.talepler.map((t) => [t.tarih, t.tarih_yaklasik]), [["2026-08-14", false], ["2024-01-01", true], [null, false], [null, false]]);
+  assert.deepEqual(p.mulkler.map((m) => [m.baslik, m.durum, m.tarih]), [["Tarihli", "aktif", "2026-08-14"], ["Yalnızca yılı yazılı", "aktif", "2023-01-01"], ["Tarihsiz", "aktif", null], ["Tarihsiz, opsiyonlu", "opsiyonlu", null],
+    ["Tarihsiz, arşivde", "pasif", null], ["Tarihsiz, satılmış", "satildi", null], ["Tarihi okunamayan", "aktif", null]]);
+  // Tarihi okunamayan kayıt da tarihsiz girer; onun uyarısı “okunamadı” uyarısıdır, ikinci bir uyarı eklenmez
+  assert.deepEqual(p.uyarilar.map((u) => `${u.sayfa}:${u.satir}:${u.neden}`), [
+    "Talepler:4:tarih yazılmamış: talep, kartından teyit edilene kadar eşleşmeye girmez",
+    "Talepler:5:tarih “geçen yaz” okunamadı (gün.ay.yıl ya da yalnızca yıl yazın); tarihsiz girdi",
+    "Mülkler:4:not tarihi yazılmamış: yer, kartından teyit edilene kadar eşleşmeye girmez",
+    "Mülkler:5:not tarihi yazılmamış: yer, kartından teyit edilene kadar eşleşmeye girmez",
+    "Mülkler:8:tarih “geçen yaz” okunamadı (gün.ay.yıl ya da yalnızca yıl yazın); tarihsiz girdi"]);
+  assert.deepEqual(p.alinmayan, []);
+});
+
+test("aktarım: kitapta “İl” sütunu hiç yoksa “İlçe” sütunu il diye okunmaz", () => {
+  const p = aktarimHazirla(xlsxOku(xlsx({
+    "Kişiler": [["Kişi No", "Ad Soyad", "Telefon"], ["K1", "Feride Emlakçı", "0555 000 00 01"]],
+    "Geçmiş ilgiler": [["Kişi No", "Tarih", "Kategori", "İlçe", "Not"], ["K1", "14.08.2026", "Arsa", "Menderes", "tarla sordu"]],
+    "Talepler": [["Kişi No", "Tarih", "Satılık / Kiralık", "Kategori", "İlçe"], ["K1", "14.08.2026", "Satılık", "Arsa", "Menderes"]],
+    "Mülkler": [["Başlık", "Satılık / Kiralık", "Kategori", "Alt tür", "İlçe", "Durum", "Not tarihi"], ["İl sütunu olmayan kitap", "Satılık", "Arsa", "Tarla", "Menderes", "Satışta", "14.08.2026"]],
+  })), { konum: KONUM, varsayilanDanisman: "sadik@ornek.test" });
+  assert.deepEqual(p.alinmayan, []);
+  assert.deepEqual([p.ilgiler[0].ilce_id, p.talepler[0].bolgeler, p.mulkler[0].ilce_id], [1826, [{ ilce: 1826, mahalle: null }], 1826]);
+});
+
 test("aktarım (kontrol listesi): “Kontrol” sütunu teyit notu olur; “Tanıştıran durumu” ve “Getiren durumu” yalnızca adla yazılmış kişi için geçerlidir", () => {
   const KISI3 = [...KISI2, "Tanıştıran durumu"], MULK3 = [...MULK2, "Getiren durumu"];
-  const mulk = (o) => satir(MULK3, { "Satılık / Kiralık": "Satılık", "Kategori": "Arsa", "Alt tür": "Tarla", "İlçe": "Menderes", "Para": "TL", "Durum": "Satışta", ...o });
+  const mulk = (o) => satir(MULK3, { "Satılık / Kiralık": "Satılık", "Kategori": "Arsa", "Alt tür": "Tarla", "İlçe": "Menderes", "Para": "TL", "Durum": "Satışta", "Not tarihi": "05.03.2026", ...o });
   const p = aktarimHazirla(xlsxOku(xlsx({
     "Kişiler": [KISI3,
       satir(KISI3, { "Kişi No": "K1", "Ad Soyad": "Feride Emlakçı", "Telefon": "0555 000 00 01", "Kontrol": "Ad  tam okunamadı;\ndüzeltin" }),

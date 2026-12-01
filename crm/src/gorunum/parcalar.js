@@ -1,6 +1,6 @@
 // Kişi, mülk, talep ve eşleşme için ortak gösterim parçaları.
 import { html } from "../lib/html.js";
-import { rozet, puanRozeti, danismanEtiketi, csrfAlani } from "./duzen.js";
+import { rozet, puanRozeti, danismanEtiketi, csrfAlani, ampul } from "./duzen.js";
 import { nitelik } from "../lib/html.js";
 import { kategoriAdi, altTurAdi, aliciTipi, olcutTanimi, alanTanimi } from "../alan/kategoriler.js";
 import { paraKisa, sayiYaz, telefonYaz, ayYilYaz, neKadarOnce, tarihYaz } from "../lib/metin.js";
@@ -116,6 +116,17 @@ export function eslesmeSatiri(e, { yon, konum, ekDugme = "", danisman = null, se
 }
 // Görüşmenin tarihi: eski notlardan gelen kayıtlarda gün bilinmeyebilir (yalnızca yıl ya da hiç)
 export const gorusmeTarihi = (g) => (!g.tarih ? "tarihi bilinmiyor" : g.tarih_yaklasik ? String(g.tarih).slice(0, 4) : tarihYaz(g.tarih));
+// "Bu ilçeyi eskiden soranlar": eşleşme değil, bilgi (güncel bilgi kuralı). Süresi geçmiş ya da tarihi bilinmeyen ilgi
+// kayıtları aday gösterme nedeni olmaz, ama hafızadır; ayrı bir kartta durur. liste: servis/liste.js → mulkunEskiIlgileri
+export function eskiIlgiKarti(liste, ay) {
+  if (!liste.length) return "";
+  const kisalt = (v) => { const t = String(v || "").replace(/\s+/g, " ").trim(); return t.length > 140 ? t.slice(0, 137) + "…" : t; };
+  return html`<div class="kart"><h2>Bu ilçeyi eskiden soranlar (${liste.length}) ${ampul("guncellik")}</h2>
+    <p class="soluk">Eşleşme değil, bilgi: bu kişiler bu ilçede ${ay} aydan uzun süre önce ya da tarihi bilinmeyen bir görüşmede yer sormuştu. Hâlâ arıyorsa talebini açın; eşleşmeye o zaman girer.</p>
+    <ul class="liste">${liste.slice(0, 15).map((g) => html`<li><div class="govde"><a class="ad" href="/kisiler/${g.kisi_id}">${g.kisi_ad}</a><small>${gorusmeTarihi(g)}${g.sonuc ? " · " + SONUC_ADI[g.sonuc] : ""}</small>
+      ${g.notu ? html`<div class="neden">${kisalt(g.notu)}</div>` : ""}</div></li>`)}</ul>
+    ${liste.length > 15 ? html`<p class="soluk">ve ${liste.length - 15} kişi daha.</p>` : ""}</div>`;
+}
 // "Kim tanıştırdı" / "kimden geldi": rehberdeki kişi görünüyorsa bağlantısı, yanında yazılı not
 export function kaynakYaz(kisi, notu) {
   if (!kisi && !notu) return "";

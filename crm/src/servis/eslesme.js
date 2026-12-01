@@ -31,6 +31,9 @@ async function yaz(q, talep, mulk, sonuc, { fiyatDustu = false } = {}) {
 }
 
 // Bir mülk kaydedildiğinde: bütün açık taleplerle karşılaştır.
+// Dönen sayı yalnızca mülk sahibinin KENDİ talepleriyle çıkan eşleşmelerdir. Bu sayı ekranda danışmana söylenir
+// ("3 eşleşme bulundu"); başka danışmanların talepleri (ekip eşleşmeleri) sayıya katılırsa danışman, göremediği
+// kayıtların varlığını sayıdan öğrenmiş olur. Ekip eşleşmeleri yine hesaplanır ve yöneticiye kendi ekranında görünür.
 export async function mulkIcinHesapla(q, mulkId, secenek = {}) {
   return q.sistem(async () => {
     const mulk = (await q(MULK_SQL + " and m.id = $1", [mulkId]))[0];
@@ -38,15 +41,17 @@ export async function mulkIcinHesapla(q, mulkId, secenek = {}) {
     const ctx = await baglam(q);
     const talepler = await q(TALEP_SQL + " and t.islem = $1", [mulk.islem]);
     const uyan = [];
+    let kendi = 0;
     for (const t of talepler) {
       const s = eslestir(talepHazirla(t), mulk, ctx);
-      if (s) { await yaz(q, t, mulk, s, secenek); uyan.push(t.id); }
+      if (s) { await yaz(q, t, mulk, s, secenek); uyan.push(t.id); if (t.sahip_id === mulk.sahip_id) kendi++; }
     }
     await q("update eslesmeler set gecerli = false where mulk_id = $1 and gecerli and not (talep_id = any($2::uuid[]))", [mulkId, uyan]);
-    return uyan.length;
+    return kendi;
   });
 }
 // Bir talep kaydedildiğinde: bütün açık mülklerle karşılaştır.
+// Dönen sayı yalnızca talep sahibinin KENDİ mülkleriyle çıkan eşleşmelerdir (neden: yukarıdaki açıklama).
 export async function talepIcinHesapla(q, talepId) {
   return q.sistem(async () => {
     const t = (await q(TALEP_SQL + " and t.id = $1", [talepId]))[0];
@@ -55,12 +60,13 @@ export async function talepIcinHesapla(q, talepId) {
     const talep = talepHazirla(t);
     const mulkler = await q(MULK_SQL + " and m.islem = $1", [t.islem]);
     const uyan = [];
+    let kendi = 0;
     for (const m of mulkler) {
       const s = eslestir(talep, m, ctx);
-      if (s) { await yaz(q, t, m, s); uyan.push(m.id); }
+      if (s) { await yaz(q, t, m, s); uyan.push(m.id); if (m.sahip_id === t.sahip_id) kendi++; }
     }
     await q("update eslesmeler set gecerli = false where talep_id = $1 and gecerli and not (mulk_id = any($2::uuid[]))", [talepId, uyan]);
-    return uyan.length;
+    return kendi;
   });
 }
 // Kişinin alım gücü değişti ya da kişi silindi: bütün taleplerini ve mülklerini yeniden değerlendir.

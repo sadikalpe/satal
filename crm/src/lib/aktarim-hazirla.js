@@ -22,6 +22,8 @@ function alan(o, ...adlar) {
   }
   return "";
 }
+// Yalnızca başlığı tam tutan sütun. "İl" için gerekir: kitapta "İl" sütunu hiç yoksa baş kısmı tutan "İlçe" il diye okunmamalı.
+const tamAlan = (o, ad) => { const k = Object.keys(o).find((x) => x !== "_satir" && norm(x) === norm(ad)); return k === undefined ? "" : alan(o, k); };
 const evetMi = (v) => !/^(hayir|h|no|0|false)$/.test(norm(v));
 const parcala = (v) => String(v ?? "").split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
 
@@ -270,7 +272,7 @@ export function aktarimHazirla(sayfalar, { konum, varsayilanDanisman, varsayilan
     const k = kisiyiBul("Geçmiş ilgiler", o); if (!k) continue;
     let kt = { kat: null, tur: null };
     if (alan(o, "kategori")) { kt = kategoriVeTur("Geçmiş ilgiler", o); if (!kt) continue; }
-    const yer = alan(o, "ilce") ? yerBul(alan(o, "il"), alan(o, "ilce"), alan(o, "mahalle")) : null;
+    const yer = alan(o, "ilce") ? yerBul(tamAlan(o, "il"), alan(o, "ilce"), alan(o, "mahalle")) : null;
     if (yer?.hata) { atla("Geçmiş ilgiler", o, yer.hata); continue; }
     const sonucAdi = alan(o, "sonuc"), sonuc = SONUC[norm(sonucAdi)] || null;
     if (sonucAdi && !sonuc) uyar("Geçmiş ilgiler", o, `sonuç “${sonucAdi}” tanınmadı (İlgilendi, Teklif verdi, Aldı ya da Olmadı yazın); boş bırakıldı`);
@@ -299,7 +301,7 @@ export function aktarimHazirla(sayfalar, { konum, varsayilanDanisman, varsayilan
     let yerHatasi = null;
     for (const ilceAdi of ilceler) {
       for (const mahalleAdi of mahalleler.length ? mahalleler : [""]) {
-        const yer = yerBul(alan(o, "il"), ilceAdi, mahalleAdi);
+        const yer = yerBul(tamAlan(o, "il"), ilceAdi, mahalleAdi);
         if (yer.hata) { yerHatasi = yer.hata; break; }
         if (yer.konum_notu) mahalleNotu.push(yer.konum_notu);
         if (!bolgeler.some((b) => b.ilce === yer.ilce_id && b.mahalle === yer.mahalle_id)) bolgeler.push({ ilce: yer.ilce_id, mahalle: yer.mahalle_id });
@@ -317,9 +319,11 @@ export function aktarimHazirla(sayfalar, { konum, varsayilanDanisman, varsayilan
       satir: o._satir, kisi: k, islem: islem(o), kategoriler: [kt.kat.kod], alt_turler: kt.tur ? [kt.kat.kod + ":" + kt.tur.kod] : [],
       bolgeler, butce_max: butce, butce_para: para,
       kriterler: od ? { oda: { d: [od], sart: false } } : {}, notlar,
-      // Talebin söylendiği gün: "hâlâ arıyor mu?" sorusu bu tarihe göre sorulur. Yalnızca yıl yazılıysa kullanılmaz.
-      tarih: t.tarih && !t.yaklasik ? t.tarih : null,
+      // Talebin söylendiği gün, son teyit tarihi olur: "hâlâ arıyor mu?" sorusu ve talebin eşleşmeye girip girmeyeceği
+      // buna bakar. Yalnızca yıl yazılıysa o yılın başı sayılır. Tarih hiç yazılmamışsa talep teyit edilene kadar eşleşmez.
+      tarih: t.tarih, tarih_yaklasik: t.yaklasik,
     });
+    if (!t.tarih && !t.okunamadi) uyar("Talepler", o, "tarih yazılmamış: talep, kartından teyit edilene kadar eşleşmeye girmez");
   }
 
   // ---------- Aranacaklar (geri arama hatırlatması olarak girer) ----------
@@ -345,7 +349,7 @@ export function aktarimHazirla(sayfalar, { konum, varsayilanDanisman, varsayilan
     if (!danisman) { atla("Mülkler", o, "danışman belirtilmemiş"); continue; }
     const kt = kategoriVeTur("Mülkler", o); if (!kt) continue;
     if (!kt.tur) { atla("Mülkler", o, "mülkte alt tür boş olamaz"); continue; }
-    const yer = yerBul(alan(o, "il"), alan(o, "ilce"), alan(o, "mahalle"));
+    const yer = yerBul(tamAlan(o, "il"), alan(o, "ilce"), alan(o, "mahalle"));
     if (yer.hata) { atla("Mülkler", o, yer.hata); continue; }
     const fiyat = sayiOku(alan(o, "fiyat")), para = paraKodu(alan(o, "para"));
     if (!para) { atla("Mülkler", o, `para birimi “${alan(o, "para")}” tanınmadı (TL ya da USD yazın)`); continue; }
@@ -370,6 +374,7 @@ export function aktarimHazirla(sayfalar, { konum, varsayilanDanisman, varsayilan
       else kaynak = r;
     }
     const t = tarih("Mülkler", o, "not tarihi");
+    if (!t.tarih && !t.okunamadi && durum !== "pasif" && durum !== "satildi") uyar("Mülkler", o, "not tarihi yazılmamış: yer, kartından teyit edilene kadar eşleşmeye girmez");
     const kaynakNotu = String(alan(o, "kimden geldi")).slice(0, 300), kaynakDurumu = bagDurumu("Mülkler", o, "Getiren durumu");
     mulkler.push({
       satir: o._satir, kisi: k, danisman, ofis_mulku: ofis, islem: islem(o), kategori: kt.kat.kod, alt_tur: kt.tur.kod,
@@ -377,7 +382,8 @@ export function aktarimHazirla(sayfalar, { konum, varsayilanDanisman, varsayilan
       il_id: yer.il_id, ilce_id: yer.ilce_id, mahalle_id: yer.mahalle_id, konum_notu: yer.konum_notu.slice(0, 300),
       fiyat, fiyat_para: para, durum, ozellikler,
       kaynak, kaynak_notu: kaynakNotu, kaynak_durumu: kaynak || !kaynakNotu ? null : kaynakDurumu, kontrol_notu: kontrolNotu(o),
-      // Yerin size geldiği gün (notun tarihi): listede sıralama buna göre olur. Yalnızca yıl yazılıysa o yılın başı sayılır.
+      // Yerin size geldiği gün (notun tarihi): bilgi tarihi olur; listede sıralama ve yerin eşleşmeye girip girmeyeceği
+      // buna bakar. Yalnızca yıl yazılıysa o yılın başı sayılır. Tarihi yazılmamış yer teyit edilene kadar eşleşmez.
       tarih: t.tarih,
       notlar: [String(alan(o, "nottan")), ...notEki].filter(Boolean).join("\n").slice(0, 5000),
     });

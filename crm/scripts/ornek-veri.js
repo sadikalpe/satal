@@ -43,9 +43,11 @@ await sistem(async (q) => {
     [sahipId, kisiId, t.islem || "satilik", t.tip || "oturum", t.kategoriler, t.alt_turler || [], JSON.stringify(t.bolgeler || []), !!t.sadece, t.min ?? null, t.max ?? null, t.min ? usd(t.min) : null, t.max ? usd(t.max) : null,
       t.max || t.min ? KUR : null, t.max || t.min ? bugun() : null, JSON.stringify(t.kriterler || {}), t.kazanc ?? null, t.teyit_gun || 0])).id;
   const mulk = async (sahipId, malik, m) => (await q.bir(
-    `insert into mulkler (sahip_id, malik_kisi_id, ofis_mulku, islem, kategori, alt_tur, baslik, il_id, ilce_id, mahalle_id, ada, parsel, fiyat_tutar, fiyat_para, ozellikler, tahmini_deger_tutar, tahmini_deger_para, tahmini_satis_ay, tahmini_kira_tutar, acil, pazarlik_payi)
-     values ($1,$2,$3,$4,$5,$6,$7,35,$8,$9,$10,$11,$12,'TRY',$13,$14,$15,$16,$17,$18,$19) returning id`,
-    [sahipId, malik, !malik, m.islem || "satilik", m.kategori, m.alt_tur, m.baslik || "", m.ilce, m.mahalle || null, m.ada || "", m.parsel || "", m.fiyat, JSON.stringify(m.o || {}), m.deger ?? null, m.deger ? "TRY" : null, m.satis_ay ?? null, m.kira ?? null, !!m.acil, !!m.pazarlik])).id;
+    `insert into mulkler (sahip_id, malik_kisi_id, ofis_mulku, islem, kategori, alt_tur, baslik, il_id, ilce_id, mahalle_id, ada, parsel, fiyat_tutar, fiyat_para, ozellikler, tahmini_deger_tutar, tahmini_deger_para, tahmini_satis_ay, tahmini_kira_tutar, acil, pazarlik_payi,
+       olusturma_at, son_teyit_at)
+     values ($1,$2,$3,$4,$5,$6,$7,35,$8,$9,$10,$11,$12,'TRY',$13,$14,$15,$16,$17,$18,$19, now() - make_interval(days => $20), now() - make_interval(days => $20)) returning id`,
+    [sahipId, malik, !malik, m.islem || "satilik", m.kategori, m.alt_tur, m.baslik || "", m.ilce, m.mahalle || null, m.ada || "", m.parsel || "", m.fiyat, JSON.stringify(m.o || {}), m.deger ?? null, m.deger ? "TRY" : null, m.satis_ay ?? null, m.kira ?? null, !!m.acil, !!m.pazarlik,
+      m.bilgi_gun || 0])).id;
 
   // --- Ayşe'nin rehberi ---
   const ahmet = await kisi(ayse, "Ahmet Örnek", { hitap_turu: "bey", potansiyel: "A", alim_gucu: 9_500_000, son_gun: 3, meslek: "Mühendis" });
@@ -66,7 +68,10 @@ await sistem(async (q) => {
 
   const m1 = await mulk(ayse, malik1, { kategori: "konut", alt_tur: "daire", baslik: "Sahile yakın, asansörlü 3+1", ilce: karsiyaka, mahalle: bostanli, ada: "1234", parsel: "5", fiyat: 9_200_000,
     o: { oda: "3+1", m2: 135, bina_yasi: 6, kat_konumu: "ara_kat", asansor: true, otopark: true }, deger: 10_400_000, satis_ay: 3, kira: 45_000, pazarlik: true });
-  await mulk(ayse, malik1, { kategori: "konut", alt_tur: "daire", ilce: karsiyaka, mahalle: atakent, fiyat: 5_700_000, o: { oda: "2+1", m2: 95, bina_yasi: 18, asansor: true } });
+  // Güncel bilgi kuralı örnekleri (bilgi_gun: yerin bilgisi kaç günlük): 200 günlük yer için "hâlâ satışta mı?" diye sorulur
+  // ama eşleşir; 330 günlük yer eşleşmeden düşmüştür, Ahmet'in talebinde "eski bilgi" olarak görünür.
+  await mulk(ayse, malik1, { kategori: "konut", alt_tur: "daire", ilce: karsiyaka, mahalle: atakent, fiyat: 5_700_000, o: { oda: "2+1", m2: 95, bina_yasi: 18, asansor: true }, bilgi_gun: 200 });
+  await mulk(ayse, malik1, { kategori: "konut", alt_tur: "daire", baslik: "Parka bakan 3+1 (eski not)", ilce: karsiyaka, mahalle: mavisehir, fiyat: 8_900_000, o: { oda: "3+1", m2: 125, asansor: true }, bilgi_gun: 330 });
   await mulk(ayse, malik2, { kategori: "arsa", alt_tur: "konut_imarli", baslik: "Köşe parsel, yola cepheli", ilce: urla, fiyat: 6_400_000, ada: "210", parsel: "14", o: { m2: 620, emsal: 0.3, yola_cephe: true, elektrik: true, su: true } });
   await mulk(ayse, null, { kategori: "konut", alt_tur: "villa", baslik: "Havuzlu müstakil villa", ilce: urla, fiyat: 15_500_000, o: { oda: "4+1", m2: 260, havuz: true, bahce_m2: 500 }, acil: true });
 
@@ -83,6 +88,9 @@ await sistem(async (q) => {
 
   await q("insert into hatirlatmalar (kisi_id, sahip_id, tarih, notu) values ($1, $2, current_date, 'Kredi sonucunu soracak')", [zeynep, ayse]);
   await q("insert into gorusmeler (kisi_id, sahip_id, tarih, tur, ilce_id, kategori, sonuc, notu) values ($1, $2, current_date - 30, 'gorusme', $3, 'konut', 'ilgilendi', 'Bostanlı''da iki daire gezdik.')", [ahmet, ayse, karsiyaka]);
+  // Eski görüşme: aday gösterilmez; Karşıyaka'daki yerlerin kartında "bu ilçeyi eskiden soranlar" arasında görünür
+  await q(`insert into gorusmeler (kisi_id, sahip_id, tarih, tur, ilce_id, kategori, islem, sonuc, notu)
+           select id, sahip_id, current_date - 400, 'gorusme', $2, 'konut', 'satilik', 'ilgilendi', 'Karşıyaka''da satılık daire sormuştu.' from kisiler where sahip_id = $1 and ad = 'Gökhan Eski'`, [ayse, karsiyaka]);
   await q("insert into mesajlar (sahip_id, kisi_id, mulk_id, yon, metin, gonderildi_at) values ($1, $2, $3, 'aliciya', 'Örnek mesaj', now() - interval '6 days')", [ayse, yatirimci, m1]);
   // Kontrol listesi örnekleri: getireni / tanıştıranı yalnızca adla yazılmış kayıtlar ("bu kim?") ve teyit bekleyen bir varsayım
   await q("update mulkler set kaynak_notu = 'Emre Bey' where sahip_id = $1 and ofis_mulku", [ayse]);

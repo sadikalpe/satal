@@ -18,6 +18,8 @@
 // - Danışmanın rehberinde zaten olan numaralar yeniden eklenmez (kişi iki kez yazılmaz); kayıtlı kişinin yalnızca boş alanları doldurulur.
 //   Dosya iki kez yüklenirse yalnızca yeniler girer.
 // - "Aktar" sütununda "Hayır" yazan satırlar alınmaz. Talep, kitapta yazan tarihte söylenmiş sayılır; "hâlâ arıyor mu?" o tarihe göre sorulur.
+// - Güncel bilgi kuralı: yerin "Not tarihi" ve talebin "Tarih"i kaydın bilgi tarihi olur. Bilgisi 9 aydan eski yer ve 6 aydan eski talep
+//   (süreler ayarlardan değişir) ya da tarihi yazılmamış kayıt girer ama eşleşmez; danışman kartından teyit edince eşleşmeye girer.
 // - Yazma tek işlemdir: bir hata çıkarsa hiçbir şey yazılmaz.
 import fs from "node:fs";
 import { sistem, kapat } from "../src/db.js";
@@ -62,6 +64,7 @@ function rapor(o, yazildi) {
   console.log(`  Rehberde zaten olan: ${o.mevcut}${o.guncellenen ? ` (boş alanı doldurulan: ${o.guncellenen})` : ""}`);
   console.log(`  Kim tanıştırdı bağlantısı: ${o.referans}`);
   console.log(`  Talep: ${o.talep}   Mülk: ${o.mulk}   Eşleşme: ${o.eslesme}`);
+  if (o.eskiTalep || o.eskiYer) console.log(`  Bilgisi eski ya da tarihsiz olduğu için eşleşmeye girmeyen: ${o.eskiTalep} talep, ${o.eskiYer} satıştaki yer (kartından teyit edilince girer)`);
   console.log(`  Geçmiş ilgi: ${o.ilgi}   Aranacak (hatırlatma): ${o.hatirlatma}`);
   console.log(`  Kontrol listesine giren: ${o.kim} “bu kim?” sorusu (getireni ya da tanıştıranı yalnızca adla yazılı), ${o.teyit} teyit bekleyen bilgi`);
   if (o.ayni) console.log(`  Daha önce aktarılmış olduğu için atlanan kayıt: ${o.ayni}`);

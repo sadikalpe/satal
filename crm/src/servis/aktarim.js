@@ -6,7 +6,8 @@
 // - Aynı kitap ikinci kez yüklenirse aynı talep, mülk, geçmiş ilgi ve hatırlatma yeniden açılmaz (danışman o arada silmiş olsa bile).
 // - Kontrol listesi: kitaptaki "Kontrol" notu yalnızca YENİ açılan kayda yazılır. Rehberde zaten olan kişiye yazılmaz;
 //   yoksa danışmanın "kontrol ettim" dediği soru yeniden yüklemede geri gelirdi.
-import { kurAl, dolaraSabitle } from "./ortak.js";
+import { kurAl, dolaraSabitle, ayarlarAl } from "./ortak.js";
+import { talepGuncelMi, mulkGuncelMi } from "../alan/eslestirme.js";
 import { YANLIS_NOTU } from "../alan/kontrol.js";
 import { hepsiniHesapla } from "./eslesme.js";
 import { bugun } from "../lib/metin.js";
@@ -22,9 +23,10 @@ export async function aktarimYaz(q, plan, { dosyaAdi = "", deneme = false } = {}
   for (const t of await q("select sahip_id, numara, kisi_id from kisi_telefonlari where aktif and sahip_id = any($1::uuid[])", [[...hesaplar.values()].map((u) => u.id)])) {
     kayitli.set(t.sahip_id + "|" + t.numara, t.kisi_id);
   }
-  const kur = await kurAl(q), gun = bugun();
+  const kur = await kurAl(q), gun = bugun(), ayarlar = await ayarlarAl();
   // kim: kontrol listesine "bu kim?" diye giren kayıt (getireni / tanıştıranı yalnızca adla yazılı, yanıtsız); teyit: kontrol notuyla giren kayıt
-  const sayac = { kisi: 0, mevcut: 0, guncellenen: 0, telefon: 0, referans: 0, talep: 0, mulk: 0, ilgi: 0, hatirlatma: 0, ayni: 0, kim: 0, teyit: 0 };
+  // eskiTalep / eskiYer: bilgisi eski ya da tarihsiz olduğu için eşleşmeye girmeyen açık talep ve satıştaki yer (teyit edilince girer)
+  const sayac = { kisi: 0, mevcut: 0, guncellenen: 0, telefon: 0, referans: 0, talep: 0, mulk: 0, ilgi: 0, hatirlatma: 0, ayni: 0, kim: 0, teyit: 0, eskiTalep: 0, eskiYer: 0 };
   const sahipId = (eposta) => hesaplar.get(eposta).id;
   const gecmisGun = (t) => (t && t <= gun ? t : null);
   const temasIsle = (kisiId, t) => q("update kisiler set son_temas_at = greatest(coalesce(son_temas_at, 'epoch'), $2::date) where id = $1", [kisiId, t]);
@@ -98,10 +100,12 @@ export async function aktarimYaz(q, plan, { dosyaAdi = "", deneme = false } = {}
     const soylendi = gecmisGun(t.tarih);
     await q(
       `insert into talepler (sahip_id, kisi_id, islem, kategoriler, alt_turler, bolgeler, butce_max_tutar, butce_para, butce_max_usd, butce_kur, butce_tarih, kriterler, notlar, son_teyit_at)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, coalesce($14::date::timestamptz, now()))`,
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::date::timestamptz)`,
       [sahip, t.kisi.id, t.islem, t.kategoriler, t.alt_turler, JSON.stringify(t.bolgeler), t.butce_max, t.butce_para, s.usd, s.kur, s.tarih, JSON.stringify(t.kriterler), t.notlar, soylendi]);
-    if (soylendi) await temasIsle(t.kisi.id, soylendi);
+    // Günü belli olan talep kişinin "son temas" tarihini de belirler; yalnızca yılı bilinen belirlemez
+    if (soylendi && !t.tarih_yaklasik) await temasIsle(t.kisi.id, soylendi);
     sayac.talep++;
+    if (!talepGuncelMi({ son_teyit_at: soylendi }, ayarlar)) sayac.eskiTalep++;
   }
 
   // ---------- Mülkler ----------
@@ -109,13 +113,16 @@ export async function aktarimYaz(q, plan, { dosyaAdi = "", deneme = false } = {}
     const sahip = sahipId(m.danisman);
     if (await zatenVar("mulkler", "sahip_id = $1 and islem = $2 and kategori = $3 and alt_tur = $4 and ilce_id = $5 and notlar = $6 and baslik = $7 and malik_kisi_id is not distinct from $8::uuid",
       [sahip, m.islem, m.kategori, m.alt_tur, m.ilce_id, m.notlar, m.baslik, m.kisi?.id || null])) continue;
+    // Bilgi tarihi (son_teyit_at) notun tarihidir; tarih yoksa boş kalır ve yer teyit edilene kadar eşleşmez.
+    const bilgi = gecmisGun(m.tarih);
     await q(
       `insert into mulkler (sahip_id, malik_kisi_id, ofis_mulku, islem, kategori, alt_tur, baslik, il_id, ilce_id, mahalle_id, konum_notu, ada, parsel,
-         fiyat_tutar, fiyat_para, ozellikler, durum, kaynak_kisi_id, kaynak_notu, notlar, olusturma_at, kaynak_durumu, kontrol_notu)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20, coalesce($21::date::timestamptz, now()),$22,$23)`,
+         fiyat_tutar, fiyat_para, ozellikler, durum, kaynak_kisi_id, kaynak_notu, notlar, olusturma_at, kaynak_durumu, kontrol_notu, son_teyit_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20, coalesce($21::date::timestamptz, now()),$22,$23,$21::date::timestamptz)`,
       [sahip, m.kisi?.id || null, m.ofis_mulku, m.islem, m.kategori, m.alt_tur, m.baslik, m.il_id, m.ilce_id, m.mahalle_id, m.konum_notu, m.ada, m.parsel,
-        m.fiyat, m.fiyat_para, JSON.stringify(m.ozellikler), m.durum, m.kaynak?.id || null, m.kaynak_notu, m.notlar, gecmisGun(m.tarih), m.kaynak_durumu, m.kontrol_notu]);
+        m.fiyat, m.fiyat_para, JSON.stringify(m.ozellikler), m.durum, m.kaynak?.id || null, m.kaynak_notu, m.notlar, bilgi, m.kaynak_durumu, m.kontrol_notu]);
     sayac.mulk++;
+    if (["aktif", "opsiyonlu"].includes(m.durum) && !mulkGuncelMi({ son_teyit_at: bilgi }, ayarlar)) sayac.eskiYer++;
     if (m.kontrol_notu) sayac.teyit++;
     if (m.kaynak_notu && !m.kaynak && !m.kaynak_durumu) sayac.kim++;
   }
@@ -147,7 +154,13 @@ export async function aktarimYaz(q, plan, { dosyaAdi = "", deneme = false } = {}
     sayac.hatirlatma++;
   }
 
-  const eslesme = await hepsiniHesapla(q);
+  await hepsiniHesapla(q);
+  // Raporlanan sayı bu kitaptaki danışman(lar)ın kendi talepleriyle kendi yerleri arasındaki eşleşmelerdir. Sistemdeki
+  // öbür danışmanların eşleşmeleri bu kitabın sonucu değildir (talebi olmayan bir kitap “7 eşleşme” diye raporlanmasın).
+  const eslesme = (await q.bir(
+    `select count(*)::int as n from eslesmeler e join talepler t on t.id = e.talep_id join mulkler m on m.id = e.mulk_id
+      where e.gecerli and t.sahip_id = m.sahip_id and t.sahip_id = any($1::uuid[])`,
+    [[...hesaplar.values()].map((u) => u.id)])).n;
   await q("insert into islem_kaydi (kullanici_id, eylem, hedef_tur, ayrinti) values (null, 'toplu_aktarim', null, $1)",
     [JSON.stringify({ dosya: dosyaAdi, ...sayac, alinmayan: plan.alinmayan.length, uyari: plan.uyarilar.length, deneme })]);
   return { ...sayac, eslesme, alinmayan: plan.alinmayan, uyarilar: plan.uyarilar };

@@ -89,6 +89,7 @@ dialog .yardim-ic { white-space: pre-line; margin-bottom: 12px; }
 .bildirim { padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; background: var(--a-zemin); color: #14573a; font-weight: 500; }
 .bildirim.hata { background: var(--uyari-zemin); color: var(--uyari); }
 .uyari-kutu { background: var(--uyari-zemin); color: var(--uyari); padding: 10px 14px; border-radius: 10px; margin: 8px 0; }
+.uyari-kutu .satir-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .bilgi-kutu { background: var(--ana-acik); color: #174a4b; padding: 10px 14px; border-radius: 10px; margin: 8px 0; }
 .bos { text-align: center; color: var(--soluk); padding: 26px 10px; }
 

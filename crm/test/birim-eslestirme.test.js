@@ -1,7 +1,7 @@
 // Eşleştirme motoru: onaylanan "Eşleşme Puanlaması Önerisi" belgesindeki örnekler birebir sınanır.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eslestir, konumBaglami, talepsizAday, VARSAYILAN_AYAR } from "../src/alan/eslestirme.js";
+import { eslestir, konumBaglami, talepsizAday, VARSAYILAN_AYAR, ayOnce, guncelMi, talepGuncelMi, mulkGuncelMi, eskiBilgiUyumu } from "../src/alan/eslestirme.js";
 
 const KUR = 40;
 // Karşıyaka (1): Bostanlı 11, Mavişehir 12, Atakent 13 · Çiğli (2): 21 · Buca (3): 31 · Urla (5): Kuşçular 51, komşusu 52
@@ -148,4 +148,71 @@ test("Talebi yok ama alabilir", () => {
   assert.ok(talepsizAday({ potansiyel: "C", gorusme_ilceleri: [5] }, m, ctx));
   assert.ok(talepsizAday({ yatirimci_tipi: "al_satci", calisma_bolgeleri: [{ ilce: 5 }], calisma_kategorileri: ["arsa"] }, m, ctx));
   assert.equal(talepsizAday({ yatirimci_tipi: "al_satci", calisma_bolgeleri: [{ ilce: 1 }], calisma_kategorileri: ["arsa"] }, m, ctx), null);
+});
+
+// ---------- Güncel bilgi kuralı (karar 26.11.2026): eşleşmede bilgi en fazla 9 aylık, arayış en fazla 6 aylık olur ----------
+const SIMDI = new Date("2026-12-01T09:00:00Z");
+const tamUyan = () => daire({ mahalle_id: 11, fiyat_tutar: 9.2e6, ozellikler: { oda: "3+1", m2: 130, bina_yasi: 8, asansor: true, otopark: true } });
+
+test("Güncellik — ayOnce takvim ayıyla geri gider; o ayda öyle bir gün yoksa ayın son günü alınır", () => {
+  const g = (s, ay) => ayOnce(new Date(s), ay).toISOString();
+  assert.equal(g("2026-12-01T09:00:00Z", 9), "2026-03-01T09:00:00.000Z");
+  assert.equal(g("2026-01-15T00:00:00Z", 6), "2025-07-15T00:00:00.000Z", "yıl geriye döner");
+  assert.equal(g("2026-05-31T12:00:00Z", 3), "2026-02-28T12:00:00.000Z");
+  assert.equal(g("2024-05-31T12:00:00Z", 3), "2024-02-29T12:00:00.000Z", "artık yıl");
+  assert.equal(g("2026-03-31T12:00:00Z", 1), "2026-02-28T12:00:00.000Z");
+  assert.equal(g("2026-12-01T09:00:00Z", 0), "2026-12-01T09:00:00.000Z");
+});
+test("Güncellik — tarih alanı hiç yoksa kayıt taslaktır ve günceldir; tarihi bilinmeyen (boş) kayıt güncel sayılmaz", () => {
+  assert.equal(guncelMi(undefined, 9, SIMDI), true, "kaydedilmemiş taslak");
+  assert.equal(guncelMi(null, 9, SIMDI), false, "tarihi bilinmiyor");
+  assert.equal(guncelMi("", 9, SIMDI), false);
+  assert.equal(guncelMi("tarih değil", 9, SIMDI), false);
+  assert.equal(guncelMi("2026-03-01T09:00:00Z", 9, SIMDI), true, "tam 9 ay önce: sınırın içinde");
+  assert.equal(guncelMi("2026-03-01T08:59:59Z", 9, SIMDI), false, "9 ayı bir saniye geçmiş");
+  assert.equal(guncelMi(new Date("2026-11-30T00:00:00Z"), 9, SIMDI), true, "tarih nesnesi de olur");
+  // Başlangıç süreleri: arayış 6 ay, yer 9 ay; ayar verilmişse o geçerlidir
+  assert.deepEqual([VARSAYILAN_AYAR.talep_teyit_ay, VARSAYILAN_AYAR.talep_gecerlilik_ay, VARSAYILAN_AYAR.mulk_teyit_ay, VARSAYILAN_AYAR.mulk_gecerlilik_ay], [3, 6, 6, 9]);
+  assert.equal(talepGuncelMi({ son_teyit_at: "2026-05-01" }, VARSAYILAN_AYAR, SIMDI), false);
+  assert.equal(mulkGuncelMi({ son_teyit_at: "2026-05-01" }, VARSAYILAN_AYAR, SIMDI), true);
+  assert.equal(talepGuncelMi({ son_teyit_at: "2026-05-01" }, { talep_gecerlilik_ay: 12 }, SIMDI), true);
+  assert.equal(mulkGuncelMi({ son_teyit_at: "2026-05-01" }, { mulk_gecerlilik_ay: 3 }, SIMDI), false);
+  assert.equal(mulkGuncelMi({ son_teyit_at: "2026-05-01" }, {}, SIMDI), true, "ayarda süre yoksa başlangıç değeri kullanılır");
+});
+test("Güncellik — bilgisi 9 ayı geçen yer ve teyidi 6 ayı geçen talep eşleşmez; tarihi bilinmeyen de eşleşmez", () => {
+  const ile = (talepTarihi, yerTarihi, ayarlar = VARSAYILAN_AYAR) => eslestir({ ...talep1, son_teyit_at: talepTarihi }, { ...tamUyan(), son_teyit_at: yerTarihi }, { ...ctx, ayarlar, simdi: SIMDI });
+  assert.equal(ile("2026-11-01", "2026-11-01").puan, 100);
+  assert.equal(ile("2026-06-02", "2026-03-02").puan, 100, "sınırın içinde: 6 aydan yeni talep, 9 aydan yeni yer");
+  assert.equal(ile("2026-05-31", "2026-11-01"), null, "talebin teyidi 6 ayı geçmiş");
+  assert.equal(ile("2026-11-01", "2026-02-28"), null, "yerin bilgisi 9 ayı geçmiş");
+  assert.equal(ile("2026-11-01", "2022-06-10"), null, "yıllar önceki not eşleşme sayılmaz");
+  assert.equal(ile("2026-11-01", null), null, "yerin bilgi tarihi bilinmiyor");
+  assert.equal(ile(null, "2026-11-01"), null, "talebin ne zaman söylendiği bilinmiyor");
+  // Süreler ayardan gelir
+  assert.equal(ile("2026-11-01", "2026-02-28", { ...VARSAYILAN_AYAR, mulk_gecerlilik_ay: 12 }).puan, 100);
+  assert.equal(ile("2026-09-15", "2026-11-01", { ...VARSAYILAN_AYAR, talep_gecerlilik_ay: 2 }), null);
+  // Kaydedilmemiş taslak (“kim alır?”): tarih alanı yoktur, bugünün bilgisidir
+  assert.equal(eslestir({ ...talep1, son_teyit_at: "2026-11-01" }, tamUyan(), { ...ctx, simdi: SIMDI }).puan, 100);
+  assert.equal(eslestir({ ...talep1, son_teyit_at: "2026-05-31" }, tamUyan(), { ...ctx, simdi: SIMDI }), null, "taslak yer de teyidi eski talebe önerilmez");
+});
+test("Eski bilgi — işlem, ana kategori, tür grubu ve bölge tutuyorsa bilgi olarak gösterilir; fiyata ve özelliklere bakılmaz, puan verilmez", () => {
+  const pahali = daire({ mahalle_id: 11, fiyat_tutar: 60e6, ozellikler: { oda: "1+1", m2: 45 } }); // bugün eşleşmezdi: bütçenin çok üstünde
+  assert.equal(eslestir(talep1, pahali, ctx), null);
+  assert.deepEqual(eskiBilgiUyumu(talep1, pahali, { konum }), { basamak: "tam", konum_metni: "istenen bölgede" });
+  assert.deepEqual(eskiBilgiUyumu(talep1, daire({ mahalle_id: 13 }), { konum }), { basamak: "komsu_mahalle", konum_metni: "komşu mahallede" });
+  assert.deepEqual(eskiBilgiUyumu(talep1, daire({ mahalle_id: null }), { konum }), { basamak: "ayni_ilce", konum_metni: "aynı ilçede, başka mahallede" });
+  assert.deepEqual(eskiBilgiUyumu(talep1, daire({ ilce_id: 2, mahalle_id: 21 }), { konum }), { basamak: "komsu_ilce", konum_metni: "komşu ilçede" });
+  assert.equal(eskiBilgiUyumu(talep1, daire({ ilce_id: 3, mahalle_id: 31 }), { konum }), null, "komşu bile olmayan ilçe");
+  assert.equal(eskiBilgiUyumu(talep1, daire({ mahalle_id: 11, islem: "kiralik" }), { konum }), null, "satılık arayana kiralık gösterilmez");
+  assert.equal(eskiBilgiUyumu(talep1, arsa({ ilce_id: 1, mahalle_id: 11 }), { konum }), null, "ana kategori tutmuyor");
+  assert.equal(eskiBilgiUyumu(talep2, arsa({ alt_tur: "tarla", mahalle_id: 51 }), { konum }), null, "arsada imar ön şart: tarla gösterilmez");
+  assert.ok(eskiBilgiUyumu({ ...talep2, kriterler: { _tur_sart: false } }, arsa({ alt_tur: "tarla", mahalle_id: 51 }), { konum }), "tür şartı kaldırılmışsa gösterilir");
+  assert.equal(eskiBilgiUyumu({ ...talep1, sadece_bu_bolgeler: true }, daire({ mahalle_id: 13 }), { konum }), null, "“yalnızca bu bölgeler” denmişse komşu mahalle gösterilmez");
+  assert.equal(eskiBilgiUyumu({ ...talep1, bolgeler: [] }, pahali, { konum }), null, "bölge söylenmemiş talepte liste verilmez");
+  assert.equal(eskiBilgiUyumu(talep1, daire({ ilce_id: null, mahalle_id: null }), { konum }), null, "ilçesi yazılmamış yer gösterilmez");
+  // Pasife alınmış yer de eski bilgidir (eşleşmez ama hafızadır); proje, karşılık geldiği kategoride gösterilir
+  assert.equal(eslestir(talep1, { ...tamUyan(), durum: "pasif" }, ctx), null);
+  assert.ok(eskiBilgiUyumu(talep1, { ...tamUyan(), durum: "pasif" }, { konum }));
+  const proje = { islem: "satilik", kategori: "proje", alt_tur: "konut_projesi", durum: "aktif", ilce_id: 1, mahalle_id: 11 };
+  assert.ok(eskiBilgiUyumu(talep1, proje, { konum })); assert.equal(eskiBilgiUyumu(talep2, proje, { konum }), null);
 });
