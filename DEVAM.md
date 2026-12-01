@@ -1,13 +1,15 @@
-# Kaldığımız yer (26.11.2026)
+# Kaldığımız yer (01.12.2026)
 
-**Şu an:** Sadık'ın güncel rehberi (Google "Kişiler" dökümü) aktarım kitabına işlendi; adlara yazdığı bilgiler de
-ayrıştırıldı. Kitap yerel deneme veritabanına sorunsuz yüklendi. PR 7 hâlâ açık, Sadık'ın onayını bekliyor (dal
-`claude/project-thread-zypzh0`); içinde kontrol listesinin yanında 26.11.2026 eklemeleri de var (adsız hitap,
-aktarımda seslenilecek ad, bir talepte birden çok mahalle). Hafıza eklemeleri ve aktarım PR 6 ile ana kopyada.
-Sıradaki adımlar: (1) PR 7 onaylanınca ana kopyaya alınır, (2) Sadık'tan 26.11.2026'da sorulan üç "bu kim?" sorusunun
-ve daha önce sorulanların yanıtı bekleniyor; geldikçe kitaba işlenir, kalanlar üçer üçer sorulur, (3) Sadık'ın sohbete
-yazdığı her yeni talep ve not kitaba işlenir (aşağıda "Günlük notlar"), (4) Halis Bey'den sunucu bilgisi gelince
-kurulum yapılır ve kitap yüklenir (`crm/KURULUM.md`).
+**Şu an:** Eşleşmeye "güncel bilgi kuralı" eklendi (Sadık, 26.11.2026: eşleşmede kullanılan bilgi en fazla 9 aylık
+olur; daha eskisi yalnızca "bilgi" olarak gösterilir). Kural aktarım kitabında, sohbetteki önerilerde ve Satal'da
+uygulanıyor (aşağıda "Güncel bilgi kuralı"). İkinci bir danışmanın rehberi de ayrı bir aktarım kitabına işlendi
+(aşağıda). PR 7 hâlâ açık, Sadık'ın onayını bekliyor (dal `claude/project-thread-zypzh0`); içinde kontrol listesi,
+26.11.2026 eklemeleri (adsız hitap, aktarımda seslenilecek ad, bir talepte birden çok mahalle) ve güncel bilgi kuralı
+var. Hafıza eklemeleri ve aktarım PR 6 ile ana kopyada.
+Sıradaki adımlar: (1) PR 7 onaylanınca ana kopyaya alınır, (2) Sadık'tan beklenen yanıtlar: ikinci danışmanın
+kitabıyla ilgili üç soru (01.12.2026) ve daha önce sorulan "bu kim?" soruları; geldikçe kitaplara işlenir, kalanlar
+üçer üçer sorulur, (3) Sadık'ın sohbete yazdığı her yeni talep ve not kitaba işlenir (aşağıda "Günlük notlar"),
+(4) Halis Bey'den sunucu bilgisi gelince kurulum yapılır ve kitaplar yüklenir (`crm/KURULUM.md`).
 
 ## Yeni Satal yazıldı (23–24.11.2026) — `crm/` klasörü
 Sadık "yaz, dene, denet" dedi; ilk sürüm tam kapsamlı yazıldı, yerelde çalıştırılıp denendi. **Sunucuya kurulmadı**
@@ -40,7 +42,8 @@ Satal'a eklenenler (şema: `crm/migrations/002_hafiza.sql`):
   seçebilir; mülk notunu yalnızca sahibi arar.
 - **Geçmiş ilgiler:** görüşmenin tarihi boş (bilinmiyor) ya da yalnızca yıl olabilir; satılık / kiralık ayrımı var.
   "Talebi yok ama alabilir"de geçmiş ilgi yalnızca aynı tür ve aynı işlem için sayılır (kiralık daire soran, satılık
-  depo için aday gösterilmez).
+  depo için aday gösterilmez). 01.12.2026'dan beri ayrıca yalnızca son 6 ay içindeyse sayılır (aşağıda "Güncel bilgi
+  kuralı").
 - Gizlilik: iki bağlantı için ayrıca veritabanı kuralı yazılmadı (nedeni 002_hafiza.sql'de). Uygulama, bağlanan kişinin
   danışmanın kendi rehberinde olduğuna bakar; gösterimde okuma kuralı korur (başka danışmanın ya da silinmiş kişinin
   adı hiçbir ekrana gelmez). Bunların sınamaları `test/butun.test.js`'te.
@@ -103,6 +106,58 @@ yok; çalışma temamız GSM numaraları ve bu numaralara WhatsApp'tan mesaj atm
   kişi kartından düzeltilir). Deneme yüklemesinde 4.313 kişinin selamı tek tek üretildi; yazımı bozuk selam kalmadı.
 - Denetim: `npm test` → 67 test. Güncel kitap yerel deneme veritabanına yüklendi (sonra silindi), sayılar aşağıda.
 
+## Güncel bilgi kuralı (26.11–01.12.2026) — PR 7'ye eklendi
+Sadık (2022 tarihli bir not uygun yer diye gösterilince): "Eşleşme yaptığın zaman elindeki verinin en fazla 9 aylık
+olması lazım. Bilgi olarak gösterebilirsin ama eşleşme olarak bunu kabul etmem." Daha önce: "Bir ev talebi 6 aydan
+fazla olmaz."
+- **Kural:** eşleşmede yalnızca güncel bilgi kullanılır. Yerin bilgisi 9 ayı, talebin teyidi 6 ayı geçince kayıt
+  eşleşmeden düşer. Silinmez; "eski bilgi" olarak ayrı, puansız, bilgi tarihiyle ve "o günkü fiyat" diye gösterilir.
+  Danışman teyit edince eşleşmeye geri girer. Süreler Yönetim → Puanlama ve sınırlar ekranından değişir (başlangıç:
+  talep 3 ayda sorulur, 6 ayda düşer; yer 6 ayda sorulur, 9 ayda düşer).
+- Satal'a eklenenler (şema: `crm/migrations/005_guncel_bilgi.sql`, kural: `crm/src/alan/eslestirme.js`):
+  - **Yerin bilgi tarihi** (talepteki "son teyit" gibi): kayıt açılınca, düzenlenince, durumu satışa çevrilince ya da
+    "hâlâ satışta" denince bugüne çekilir. Bilgi tarihi bilinmeyen kayıt güncel sayılmaz.
+  - **Açılış ekranında iki soru listesi:** "Bu kişiler hâlâ arıyor mu?" ve "Bu yerler hâlâ satışta mı?" (süresi
+    yaklaşanlar ve geçenler; geçenler "eşleşmeye girmiyor" etiketiyle). "Evet" kaydı günceller ve eşleşmeleri yeniden
+    hesaplar; "hayır" talebi kapatır, yeri pasife alır. Aynı soru kaydın kartında da çıkar.
+  - **Eski bilgi listeleri:** talebin kartında "Eski bilgiler" (bölgeye ve türe uyan, bilgisi eski ya da pasif yerler),
+    yerin kartında "Eski arayışlar" (süresi geçmiş talepler) ve "Bu ilçeyi eskiden soranlar" (geçmiş ilgiler). Hiçbiri
+    eşleşme sayılmaz, puanı yoktur, toplu mesaj listesine girmez.
+  - **Geçmiş ilgi de kurala uyar:** "Talebi yok ama alabilir" listesinde ilgi yalnızca son 6 ay içindeyse neden
+    sayılır; daha eskisi ve tarihi bilinmeyeni "Bu ilçeyi eskiden soranlar"da durur.
+  - Süresi dolan kayıt gece hesabı beklenmeden, ekran açıldığı anda eşleşme listelerinden düşer.
+  - **Aktarım:** talebin "Tarih"i ve yerin "Not tarihi" bilgi tarihi olur. Süresi geçmiş ya da tarihi yazılmamış talep
+    ve satıştaki yer girer ama teyit edilene kadar eşleşmez; raporda kaç kayıt olduğu yazar.
+- Aktarım kitabında: "Satışta" yalnızca bilgisi en fazla 9 aylık olan yerdir (kitaptaki sınır 26.02.2026); daha eskisi
+  ve tarihi belli olmayan "Arşiv"dir. Sohbetteki önerilerde de aynı ayrım yapılır: güncel yerler "uygun yerler",
+  eskiler "eski notlardaki yerler" diye ayrı ve tarihiyle söylenir.
+- Bu işte düzeltilen iki eski hata: (1) "N eşleşme bulundu" bildirimi ve aktarım raporu başka danışmanların
+  kayıtlarıyla çıkan eşleşmeleri de sayıyordu; artık yalnızca danışmanın kendi kayıtları sayılıyor (danışman,
+  göremediği kayıtların varlığını sayıdan öğrenmesin). (2) Aktarım, kitapta "İl" sütunu yoksa "İlçe" sütununu il
+  diye okuyor, bu yüzden satırı almıyordu.
+- Bilinenler: liste sayfalarındaki "N alıcı / N mülk" sayıları ve yöneticinin ekip sayıları gece hesabıyla güncellenir
+  (süresi o gün dolan kayıt için en çok bir gün gecikir; kartın içindeki listeler anında doğrudur). Kural gelmeden
+  önce açılmış yerlerde bilgi tarihi olarak kaydın açıldığı gün alındı.
+- Denetim: `npm test` → 74 test. 01.12.2026'da iki gerçek kitapla yerel deneme veritabanında denendi (sonra silindi);
+  ekranlar uydurma örnek kayıtlarla tarayıcıda gezildi (`npm run ornek-veri` artık bilgisi eski bir yer, sorulacak bir
+  yer ve eski bir ilgi de içeriyor).
+
+## İkinci bir danışmanın rehberi (01.12.2026)
+Sadık, ofisteki bir danışmanın telefon rehberini verdi (üç döküm; aynı rehberin farklı zamanları, teke indirildi):
+adlara yazılmış açıklamalar da işlenerek o danışmanın ayrı veri tabanı hazırlansın.
+- Ayrı kitap, ayrı klasör: proje dosyalarında `satal-aktarim/` altında danışmanın adını taşıyan klasör (kitap, onu
+  üreten betikler ve döküm). Sadık'ın kitabına karıştırılmadı; Satal'a o danışmanın kendi e-postasıyla yüklenecek
+  (danışmanlar birbirini görmez). Gerçek kişi verisi olduğu için depoda DEĞİL.
+- 4.602 kişi (yalnızca cep numarası; adlar değiştirilmedi). Adlardaki açıklamalardan 1.033 geçmiş ilgi ("… için
+  aradı"; tarihsiz olduğu için eşleşmez, bilgi olarak durur) ve 368 mülk satırı ("… yeri var / sahibi") çıktı.
+  Mülklerin hepsi "Arşiv" (tarihi yok), 236'sı yüklenecek; ilçesi yazmayanlar yüklenmez. Talep çıkmadı. Kişinin yerin
+  sahibi mi arayanı mı olduğu yazmayan 148 kayıtta tahmin yapılmadı; ayrı sayfada bekliyor.
+- İki rehberde de olan 435 kişinin listesi yalnızca Sadık için ayrı bir dosyada duruyor; o danışmanın kitabına
+  yazılmadı (aynı kişi iki danışmandaysa kararı Sadık verir).
+- Yerel deneme yüklemesi sorunsuz (sonra silindi). Sadık'a 01.12.2026'da üç soru soruldu, yanıt bekleniyor: en çok
+  aranan ilanın yeri neresi, danışmanın yakınları da aktarılsın mı, ortak kişiler iki rehberde de kalsın mı. Gerçek
+  yükleme için danışmanın Satal'a gireceği e-posta gerekiyor (kurulumda sorulacak).
+
 ## Günlük notlar (26.11.2026'dan beri)
 Sadık talepleri ve notları sohbete yazıyor ya da dikte ediyor ("… şu taraflardan şu kadarlık yer arıyor"). Her notta:
 kişi rehberde bulunur (iki aday varsa sorulur), talep `hafiza_veri.py` → `GUNCEL_TALEP`'e eklenir, kitap yeniden
@@ -115,24 +170,27 @@ fiyatıyla), sorulabilecek kişiler. Notta rehberde bulunamayan bir ad geçerse 
   içerdiği için depoda DEĞİL, proje dosyalarında: `satal-aktarim/satal-aktarim.xlsx` (asıl kopya). Betikler de orada
   (`temizle.py`, `wa_ekle.py`, `hafiza.py`, `hafiza_veri.py`, `rehber2.py`, `rehber2_veri.py`, `ad_bilgi.py`); ilk
   düzenin yedeği ve döküm `kaynak/` klasöründe. Kişilerin hepsi Sadık'ın adına girecek.
-- Kitabın sayfaları (26.11.2026 düzeni): Okuyun (açıklama, sorular ve yanıtlar), Kontrol listesi (açık sorular tek
-  sayfada: 60 "bu kim?", 9 hatırlanmayan, 71 teyit; Sadık yanıtını sohbette söyler ya da "Yanıtınız" sütununa yazar),
+- Kitabın sayfaları (01.12.2026 durumu): Okuyun (açıklama, sorular ve yanıtlar), Kontrol listesi (açık sorular tek
+  sayfada: 44 "bu kim?", 9 hatırlanmayan, 74 teyit; Sadık yanıtını sohbette söyler ya da "Yanıtınız" sütununa yazar),
   Kişiler (4.457, 4.313'ü aktarılacak; tipi, çalıştığı bölge ve tür, kim tanıştırdı, tanıştıran durumu, meslek, şirket,
   şehir, seslenilecek ad, hitap; "Kontrol" yanıt bekleyenler, "Açıklama" yalnızca bilgi), Geçmiş ilgiler (358), Talepler
-  (7), Aranacaklar (37), Mülkler (323: 71 satışta, 242 arşiv, 10 satıldı; kimden geldi, getiren durumu, not tarihi),
+  (7), Aranacaklar (37), Mülkler (323: 77 satışta, 236 arşiv, 10 satıldı; kimden geldi, getiren durumu, not tarihi),
   Ofis grubu (266), Keep notları, WhatsApp, Alınmayanlar, Listeler.
-- Kurallar (Sadık): bir talep 6 aydan uzun geçerli olmaz (sınır 24.05.2026). Eski arayışlar talep değil "geçmiş ilgi",
-  eski yerler "Arşiv" olur (Satal'da pasif: eşleştirmeye girmez, aramada ve getirenin kartında görünür).
+- Kurallar (Sadık): bir talep 6 aydan uzun geçerli olmaz (sınır 24.05.2026); bir yerin bilgisi en fazla 9 aylık
+  olur (sınır 26.02.2026). Eski arayışlar talep değil "geçmiş ilgi", eski ve tarihi belli olmayan yerler "Arşiv" olur
+  (Satal'da pasif: eşleştirmeye girmez; aramada, getirenin kartında ve uyduğu talebin "eski bilgiler" listesinde görünür).
 - Varsayımlar: alım gücü sütunu boş (notlarda güncel rakam yok, tahmin yazılmadı; Satal'da bu kişiler "parası
   bilinmiyor" diye görünür). Arşivdeki yerlerin fiyatı yazılmadı. Şifre, banka, kimlik numarası gibi kişisel bilgiler
   ve komisyon konuşmaları kitaba hiç alınmadı.
 - Ofis grubu sayfası Satal'a YÜKLENMEZ: oradaki yerler ve arayışlar danışmanların kendi müşterileri, çoğunun telefonu
   yok. Sadık'ın başvurusu için kitapta durur; Satal açılınca her danışman kendi kaydını kendi hesabına girer. Sadık'ın
   ve Recep Bey'in grupta paylaştığı önemli yerler Mülkler sayfasına da işlendi. Ofis içi özel sohbet aktarılmadı.
-- Yükleme: `crm/scripts/aktar.js` (adımlar `crm/KURULUM.md` → "Eldeki verileri aktarma"). 26.11.2026'da güncel kitapla
-  yerel deneme veritabanında denendi (sonra silindi): 4.313 kişi, 315 mülk, 339 geçmiş ilgi, 37 hatırlatma, 7 talep;
-  184 "kim tanıştırdı" bağlantısı; kontrol listesine 60 "bu kim?" sorusu (ayrıca 9 hatırlanmayan) ve 64 teyit notu;
-  171 satır bilerek alınmadı (144'ü kişi: cep numarası olmayanlar). Bir bilgisi eksik giren satır çıkmadı. İkinci
+- Yükleme: `crm/scripts/aktar.js` (adımlar `crm/KURULUM.md` → "Eldeki verileri aktarma"). 01.12.2026'da güncel kitapla
+  yerel deneme veritabanında denendi (sonra silindi): 4.313 kişi, 315 mülk (76 satışta, 229 arşiv, 10 satıldı),
+  339 geçmiş ilgi, 37 hatırlatma, 7 talep, 7 eşleşme; 200 "kim tanıştırdı" bağlantısı; kontrol listesine 44 "bu kim?"
+  sorusu ve 67 teyit notu; 171 satır bilerek alınmadı (144'ü kişi: cep numarası olmayanlar). Bir bilgisi eksik giren
+  satır ve bilgisi eski olduğu için eşleşmeden düşen kayıt çıkmadı. Satıştaki 76 yerin 6'sının bilgisi 6–9 aylık:
+  açılışta "hâlâ satışta mı?" diye sorulacak; 339 geçmiş ilginin 4'ü son 6 ay içinde, kalanı yalnızca bilgi. İkinci
   yüklemede hiçbir şey çift yazılmadı. (25.11.2026 denemesinde listeden yanıtlanan soruların sonraki yüklemede geri
   açılmadığı da görülmüştü.)
 - Sorular: Okuyun sayfasında 16 soru vardı (notlarda yalnızca adıyla geçen kişiler kim, bazı yerler hangi ilçede).
@@ -142,10 +200,10 @@ fiyatıyla), sorulabilecek kişiler. Notta rehberde bulunamayan bir ad geçerse 
   başlığında, betikte `hafiza_veri.py` → `YANITLAR`. Yanıt gelince: `hafiza_veri.py` düzeltilir, `hafiza.py` yeniden
   çalıştırılır (girdi `kaynak/` klasöründeki ilk düzen), eski ve yeni kitap hücre hücre karşılaştırılır, yükleme
   yeniden denenir.
-- Bekleyen: Okuyun sayfasındaki 16 soru (5, 6, 7, 8, 10, 11, 13, 14, 15, 16 ve adlardan çıkan 17–22); Sadık'a sohbette
+- Bekleyen: Okuyun sayfasındaki 14 soru (5, 6, 7, 8, 10, 11, 13, 14, 15, 16 ve adlardan çıkan 19–22); Sadık'a sohbette
   üçer üçer sorulur (en çok kaydı kapatacak ve en yeni olanlar önce). 25.11.2026'da iki "bu kim?" sorusu (6 ve 20),
-  26.11.2026'da üçü (17, 18, 19) soruldu; yanıt bekleniyor. Yanıtlanmış ya da "hatırlamıyorum" denmiş soru yeniden
-  sorulmaz.
+  26.11.2026'da üçü (17, 18, 19) soruldu. 17 ve 18 aynı gün yanıtlandı ve kitaba işlendi; 19 için Sadık örnek istedi
+  (verildi). 6, 19 ve 20'nin yanıtı bekleniyor. Yanıtlanmış ya da "hatırlamıyorum" denmiş soru yeniden sorulmaz.
 - Güncel rehber geldi (26.11.2026): Sadık Google "Kişiler" dökümünü yükledi. Eski dosyada orta sözcükleri düşmüş 1.215 ad
   düzeltildi, 410 yeni kişi ve 41 eksik cep numarası eklendi. WhatsApp'ta yazışılan ama numarası eski dosyada olmayan
   11 kişinin hepsi bulundu; sohbet özetleri kişi notlarına da yazıldı. Rehber yeniden gelirse: dosya `kaynak/`
@@ -153,6 +211,9 @@ fiyatıyla), sorulabilecek kişiler. Notta rehberde bulunamayan bir ad geçerse 
   değişmez; yeni kişiler sona eklenir).
 
 ## Kalıcı kurallar (kullanıcı söyledi)
+- Güncel bilgi (26.11.2026): eşleşmede kullanılan bilgi en fazla 9 aylık olur; bir arayış 6 aydan uzun geçerli
+  sayılmaz. Daha eskisi yalnızca "bilgi" olarak, ayrı ve tarihiyle gösterilir; eşleşme diye sunulmaz. Satal'da,
+  aktarım kitabında ve sohbetteki önerilerde aynı kural geçerlidir.
 - Yalnızca cep numarası (26.11.2026): Sadık'ın sabit numaralara ihtiyacı yok; çalışma cep numaraları ve bu numaralara
   WhatsApp'tan mesaj atmak üzerine kurulu. Aktarımda sabit numara tutulmaz, cep numarası olmayan kişi aktarılmaz.
 - Unutturma (25.11.2026): Sadık'ın notunda getiren ya da tanıştıran olarak geçen bir ad rehberde bulunamıyorsa o gün
@@ -193,6 +254,7 @@ https://claude.ai/artifact/RbtgmPsBQWGgwBA5RWFG3g — "Satal — Proje Taslağı
   dolara sabitlenir; mülk TL fiyatı güncel kurla çevrilir.
 - Eşleştirme (karar 23.11.2026): fiyat (+%10 pay) ve ana kategori yalnızca eler; puan konum 45, özellikler 40,
   alt tür 15; geçmiş puan değil ayrı işaret. Belge: https://claude.ai/artifact/JfQVQ4Ae9eKUaGZyYiLKjh
+  Güncellik (karar 26.11.2026): yerin bilgisi 9 ayı, talebin teyidi 6 ayı geçmişse eşleşme sayılmaz, "eski bilgi"dir.
   Yönetici için danışman bazlı ekip eşleşmeleri (fotoğraflı); danışmana ekip eşleşmesi hakkında hiçbir şey söylenmez.
 - WhatsApp mesajları: hitap ve tona göre otomatik metin. Claude ile yazdırma (ücretli) yalnızca Sadık'ın
   hesabında açık; Sadık modülleri ve ücretli özellikleri kullanıcı bazında açıp kapatır.

@@ -7,6 +7,9 @@ WhatsApp mesajı hazırlama, yönetici ekranları.
 - **Teknoloji:** Node.js 22 (Fastify), PostgreSQL 16, sunucuda üretilen HTML, az miktarda tarayıcı betiği.
 - **Gizlilik:** her danışman yalnızca kendi kayıtlarını görür. Bu kural hem uygulamada hem veritabanında
   (satır düzeyi güvenlik) ayrı ayrı uygulanır.
+- **Güncel bilgi kuralı:** eşleşmede yalnızca güncel bilgi kullanılır. Bilgisi 9 ayı geçen yer ve teyidi 6 ayı geçen
+  talep eşleşmeden düşer, “eski bilgi” olarak ayrı gösterilir; danışman teyit edince geri gelir. Süreler yönetim
+  ekranından değişir (`src/alan/eslestirme.js`, `migrations/005_guncel_bilgi.sql`).
 - **Kurulum:** [KURULUM.md](KURULUM.md)
 
 ## Geliştirme
