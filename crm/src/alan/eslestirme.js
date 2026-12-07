@@ -1,6 +1,8 @@
 // Eşleştirme motoru: bir talep ile bir mülkü karşılaştırır. Veritabanından ve arayüzden bağımsızdır.
 // Kural (karar 23.11.2026): önce ele, sonra puanla. Fiyat ve ana kategori puan vermez, yalnızca eler.
 // Puan: konum 45 · özellikler 40 · alt tür 15 (oturum alıcısı). 80+ A · 60–79 B · 40–59 C · altı listelenmez.
+// Güncellik (karar 26.11.2026): eşleşmede kullanılan bilgi en fazla 9 aylık olur, arayış 6 aydan uzun geçerli kalmaz.
+// Süresi geçen kayıt eşleşmez; ayrı bir listede "eski bilgi" olarak gösterilir.
 import { kategori, kalip, turYakinligi, aliciTipi, PROJE_KARSILIGI, turdenImar, altTurAdi } from "./kategoriler.js";
 
 export const VARSAYILAN_AYAR = {
@@ -13,7 +15,12 @@ export const VARSAYILAN_AYAR = {
   butce_payi: 10, // bütçeyi en çok yüzde kaç aşan mülk gösterilir
   sinir_a: 80, sinir_b: 60, sinir_c: 40,
   gunluk_mesaj_siniri: 20,
+  // Güncellik: *_teyit_ay dolunca "hâlâ geçerli mi?" diye sorulur; *_gecerlilik_ay dolunca kayıt eşleşmeden düşer.
+  // Süre, kaydın en son teyit edildiği günden (son_teyit_at) sayılır.
   talep_teyit_ay: 3,
+  talep_gecerlilik_ay: 6,
+  mulk_teyit_ay: 6,
+  mulk_gecerlilik_ay: 9,
   aranmayan_gun: 60,
 };
 
@@ -24,6 +31,31 @@ export function usd(tutar, para, kur) {
   if (para === "USD") return t;
   return kur > 0 ? t / kur : null;
 }
+
+// ---------- Güncellik ----------
+// "ay kadar önce": PostgreSQL'in now() - make_interval(months => ay) hesabıyla aynı mantık (ayın günü korunur,
+// o ayda öyle bir gün yoksa ayın son günü alınır: 31 Mayıs'tan 3 ay önce 28 Şubat). Gün, dünya saatine (UTC) göre
+// sayılır; ay sonlarında gece yarısına yakın saatlerde veritabanının hesabından en çok bir gün ayrılabilir.
+export function ayOnce(simdi, ay) {
+  const d = new Date(simdi), gun = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() - ay);
+  d.setUTCDate(Math.min(gun, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+  return d;
+}
+// Kaydın bilgisi hâlâ güncel mi? tarih: en son teyit edildiği gün.
+//   undefined : alan hiç yok, yani kayıt henüz kaydedilmemiş bir taslak ("kim alır?"); bugünün bilgisidir, günceldir.
+//   null      : kayıt var ama bilgisinin tarihi bilinmiyor (toplu aktarımda tarihi yazılmamış yer); güncel sayılmaz,
+//               danışman teyit edince sayılır.
+export function guncelMi(tarih, ay, simdi = new Date()) {
+  if (tarih === undefined) return true;
+  if (tarih === null || tarih === "") return false;
+  const t = new Date(tarih);
+  return !Number.isNaN(t.getTime()) && t >= ayOnce(simdi, ay);
+}
+export const gecerlilikAyi = (ayarlar, tur) => ayarlar?.[tur + "_gecerlilik_ay"] ?? VARSAYILAN_AYAR[tur + "_gecerlilik_ay"];
+export const talepGuncelMi = (talep, ayarlar = VARSAYILAN_AYAR, simdi = new Date()) => guncelMi(talep.son_teyit_at, gecerlilikAyi(ayarlar, "talep"), simdi);
+export const mulkGuncelMi = (mulk, ayarlar = VARSAYILAN_AYAR, simdi = new Date()) => guncelMi(mulk.son_teyit_at, gecerlilikAyi(ayarlar, "mulk"), simdi);
 
 // ---------- Konum ----------
 // konum: { ilceKomsu(a, b), mahalleKomsu(a, b) }
@@ -111,10 +143,13 @@ const istekVar = (i) => i && i.d != null && i.d !== "" && !(Array.isArray(i.d) &
 
 // ---------- Ana işlev ----------
 // talep.kisi: { alim_gucu_usd } — talepte bütçe yoksa kişinin tahmini alım gücü kullanılır.
+// simdi: güncelliğin hangi güne göre ölçüleceği (sınamalar için; verilmezse bugün).
 // Dönen değer: null (elendi) ya da { puan, sinif, puansiz, tavan_b, para_bilinmiyor, parcalar, nedenler, notlar, tahmin }
-export function eslestir(talep, mulk, { kur, ayarlar = VARSAYILAN_AYAR, konum }) {
+export function eslestir(talep, mulk, { kur, ayarlar = VARSAYILAN_AYAR, konum, simdi = new Date() }) {
   if (talep.islem !== mulk.islem) return null;
   if (mulk.durum === "satildi" || mulk.durum === "pasif") return null;
+  // 0) Güncellik (ön şart): bilgisi eskimiş arayış ya da yer eşleşmez.
+  if (!talepGuncelMi(talep, ayarlar, simdi) || !mulkGuncelMi(mulk, ayarlar, simdi)) return null;
 
   // 1) Ana kategori (ön şart). Proje, karşılık geldiği kategorinin talebiyle eşleşir.
   const proje = mulk.kategori === "proje";
@@ -258,6 +293,28 @@ export function eslestir(talep, mulk, { kur, ayarlar = VARSAYILAN_AYAR, konum })
   return { ...ortak, tavan_b: tavanB, puan, sinif, puansiz: false, parcalar };
 }
 
+// ---------- Eski bilgi ----------
+// Bilgisi eskimiş ya da pasife alınmış kayıt eşleşme sayılmaz ama hafızadır: işlemi ve ana kategorisi tutuyor, türü
+// istenen türün grubunda ve yeri istenen bölgenin çevresindeyse "eski bilgi" diye gösterilir. Fiyat ve özelliklere
+// bakılmaz (eski fiyat bugünü göstermez); bu yüzden puan da yoktur. Bölge söylenmemiş talepte liste verilmez.
+// Dönen değer: null ya da { basamak, konum_metni }
+export function eskiBilgiUyumu(talep, mulk, { konum }) {
+  if (talep.islem !== mulk.islem) return null;
+  let kat = mulk.kategori;
+  const proje = kat === "proje";
+  if (proje) {
+    kat = (PROJE_KARSILIGI[mulk.alt_tur] || []).find((k) => talep.kategoriler.includes(k));
+    if (!kat) return null;
+  } else if (!talep.kategoriler.includes(kat)) return null;
+  const istenenTurler = (talep.alt_turler || []).filter((x) => x.startsWith(kat + ":")).map((x) => x.slice(kat.length + 1));
+  const yakinlik = turYakinligi(kat, istenenTurler, proje ? (kat === "konut" ? "daire" : "ofis") : mulk.alt_tur);
+  if (yakinlik === "uzak" && !(kategori(kat).turSartiVarsayilan && talep.kriterler?._tur_sart === false)) return null;
+  const k = konumDegerlendir(talep, mulk, konum, false);
+  if (k.belirtilmedi || k.eksik || k.elendi) return null;
+  return { basamak: k.basamak, konum_metni: KONUM_METNI[k.basamak] };
+}
+export const KONUM_SIRASI = { tam: 0, komsu_mahalle: 1, ayni_ilce: 2, komsu_ilce: 3 };
+
 // Liste sırası: puanlılar puana göre; aynı puanda işareti olan (A potansiyel, bölgede görüşülmüş) üstte.
 // Parası bilinmeyenler en altta ayrı durur.
 export function sirala(liste) {
@@ -271,6 +328,8 @@ export function sirala(liste) {
 
 // "Talebi yok ama alabilir": açık talebi olmayan ama parası ya da ilgisi olan kişi.
 // kisi: { alim_gucu_usd, potansiyel, yatirimci_tipi (al_satci | yatirimci | olursa_alir), calisma_bolgeleri:[{ilce, mahalle}], calisma_kategorileri:[], gorusme_ilceleri:[ilce_id], aldigi_ilceler:[ilce_id] }
+// gorusme_ilceleri yalnızca GÜNCEL ilgi kayıtlarının ilçeleridir (güncel bilgi kuralı): süresi geçmiş ya da tarihi
+// bilinmeyen ilgi aday gösterme nedeni olmaz; onu çağıran taraf süzer (servis/liste.js).
 export function talepsizAday(kisi, mulk, { kur, ayarlar = VARSAYILAN_AYAR }) {
   const fiyat = usd(mulk.fiyat_tutar, mulk.fiyat_para, kur);
   const guc = sayi(kisi.alim_gucu_usd);
@@ -279,7 +338,7 @@ export function talepsizAday(kisi, mulk, { kur, ayarlar = VARSAYILAN_AYAR }) {
   const nedenler = [];
   if (kisi.potansiyel === "A" && guc != null && fiyat != null) nedenler.push("A potansiyel, alım gücü yeterli");
   if (mulk.ilce_id && (kisi.aldigi_ilceler || []).includes(mulk.ilce_id)) nedenler.push("bu ilçede daha önce mülk aldı");
-  else if (mulk.ilce_id && (kisi.gorusme_ilceleri || []).includes(mulk.ilce_id)) nedenler.push("bu ilçede daha önce görüşüldü");
+  else if (mulk.ilce_id && (kisi.gorusme_ilceleri || []).includes(mulk.ilce_id)) nedenler.push("bu ilçede yakın zamanda görüşüldü");
   if (kisi.yatirimci_tipi) {
     const bolge = kisi.calisma_bolgeleri || [];
     const kat = kisi.calisma_kategorileri || [];
