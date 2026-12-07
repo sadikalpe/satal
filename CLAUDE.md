@@ -6,7 +6,7 @@ yazılımcı değil, kısa ve teknik terimsiz anlat.
 ## Proje
 Satal, STA Gayrimenkul'ün danışmanları için bir CRM: rehberdeki kişileri unutturmaz, talep (aranan mülk) ile mülkü
 (eldeki) iki yönlü eşleştirir ve puanlar (0–100, 80+ = A), WhatsApp mesajı hazırlar. Yeni sürüm sıfırdan
-kurulacak; adresi `crm.stagayrimenkul.com.tr`, sunucu Halis Bey'in (Pixelibol) Türkiye'deki VDS'i olacak.
+kurulacak; adresi `satal.stagayrimenkul.com.tr`, sunucu kendi Radore sunucumuz (İstanbul, HestiaCP paneli). Kurulum: `crm/KURULUM.md`.
 
 ## Nerede ne var
 - **DEVAM.md** — kaldığımız yer, bekleyen işler, kalıcı kurallar. Her oturum sonunda güncelle.
