@@ -15,8 +15,8 @@ gönderen adresi satırı kabukla okunabilir hale getirilir, (4) ikinci danışm
 iyinin daha iyisi vardır" dedi. Arayüz baştan giydirildi: Plus Jakarta Sans yazı tipi (`crm/src/statik/yazi/`, OFL),
 çizgi simgeler, Bugün ekranında karşılama alanı (selam, sayılar, altın "kim alır?" düğmesi), baş harfli renkli
 avatarlar, yeni kart / liste / form / puan görünümü, telefonda taşma düzeltmeleri. Yalnızca görünüş değişti; 75 test
-geçiyor. Sadık ekran görüntülerini henüz incelemedi; onay verirse sunucuya konur (dal birleştirilip sunucuda
-`kur.sh` yeniden çalıştırılır). Yerelde deneme: `crm/README.md` (Windows'ta `node src/sunucu.js` ana modül denetimi
+geçiyor. Sadık beğendi ("güzel olmuş, uygula"); sunucudaki kod artık bu dalda (`/opt/satal`,
+`git checkout claude/yeni-gorunum`, hizmet yeniden başlatıldı). Bu dal PR 8 dalının üstündedir; ikisi birlikte birleşir. Yerelde deneme: `crm/README.md` (Windows'ta `node src/sunucu.js` ana modül denetimi
 yüzünden çalışmaz; `import()` ile başlatılmalı — düzeltilecek küçük bir iş).
 
 ## Yeni Satal yazıldı (23–24.11.2026) — `crm/` klasörü
