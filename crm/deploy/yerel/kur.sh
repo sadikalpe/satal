@@ -17,15 +17,16 @@ fi
 node -v
 
 echo "== Kullanıcı ve klasörler"
-id satal >/dev/null 2>&1 || useradd --system --home /opt/satal --shell /usr/sbin/nologin satal
-install -d -o satal -g satal -m 750 /var/lib/satal /var/lib/satal/yuklemeler
-install -d -o root -g satal -m 750 /etc/satal
+# Hizmet kullanıcısı "satalapp": "satal" adı paneldeki site kullanıcısına ayrıldı (her site ayrı panel kullanıcısı).
+id satalapp >/dev/null 2>&1 || useradd --system --home /opt/satal --shell /usr/sbin/nologin satalapp
+install -d -o satalapp -g satalapp -m 750 /var/lib/satal /var/lib/satal/yuklemeler
+install -d -o root -g satalapp -m 750 /etc/satal
 install -d -o root -g root -m 700 /var/yedek/satal
 
 echo "== Kod"
 if [ ! -d /opt/satal/.git ]; then git clone -q "$DEPO" /opt/satal; else git -C /opt/satal pull -q --ff-only; fi
-chown -R satal:satal /opt/satal
-sudo -u satal bash -c "cd /opt/satal/crm && npm ci --omit=dev --no-audit --no-fund -q"
+chown -R satalapp:satalapp /opt/satal
+sudo -u satalapp bash -c "cd /opt/satal/crm && npm ci --omit=dev --no-audit --no-fund -q"
 
 echo "== Veritabanı (yalnızca bu sunucudan, 127.0.0.1)"
 ENV=/etc/satal/satal.env
@@ -50,7 +51,7 @@ SMTP_PASS=
 SMTP_FROM=Satal <satal@sadikturanalp.com>
 ANTHROPIC_API_KEY=
 ENVEOF
-  chown root:satal "$ENV"; chmod 640 "$ENV"
+  chown root:satalapp "$ENV"; chmod 640 "$ENV"
   sudo -u postgres psql -v ON_ERROR_STOP=1 -q <<SQL
 do \$\$ begin
   if not exists (select 1 from pg_roles where rolname = 'satal_yonetim') then create role satal_yonetim login createrole; end if;
@@ -77,4 +78,4 @@ install -m 644 /opt/satal/crm/deploy/hestia/satal.tpl /opt/satal/crm/deploy/hest
 echo "== Gece yedeği (03:15)"
 echo '15 3 * * * root /opt/satal/crm/deploy/yerel/yedek.sh >> /var/log/satal-yedek.log 2>&1' > /etc/cron.d/satal-yedek
 chmod 644 /etc/cron.d/satal-yedek
-echo "Bitti. Alan adı DNS'te bu sunucuyu gösterince: bash /opt/satal/crm/deploy/yerel/alan-adi.sh <panel-kullanıcısı>"
+echo "Bitti. Alan adı DNS'te bu sunucuyu gösterince: sudo bash /opt/satal/crm/deploy/yerel/alan-adi.sh"

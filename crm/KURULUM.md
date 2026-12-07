@@ -23,9 +23,9 @@ curl -fsSL https://raw.githubusercontent.com/sadikalpe/satal/main/crm/deploy/yer
 sudo nano /etc/satal/satal.env        # SMTP_PASS, SAHIP_EPOSTA, YONETICI_EPOSTALARI, GOOGLE_CLIENT_ID/SECRET
 sudo systemctl restart satal && journalctl -u satal -n 30
 # DNS kaydı sunucuyu gösterince: alan adı + şablon + SSL
-sudo bash /opt/satal/crm/deploy/yerel/alan-adi.sh <panel-kullanıcısı>
+sudo bash /opt/satal/crm/deploy/yerel/alan-adi.sh      # panelde "satal" kullanıcısı açar (her site ayrı kullanıcı)
 ```
-Güncelleme: `cd /opt/satal && sudo -u satal git pull && sudo -u satal bash -c 'cd crm && npm ci --omit=dev' && sudo systemctl restart satal`.
+Güncelleme: `cd /opt/satal && sudo -u satalapp git pull && sudo -u satalapp bash -c 'cd crm && npm ci --omit=dev' && sudo systemctl restart satal`.
 Yedek: `deploy/yerel/yedek.sh` her gece 03:15'te `/var/yedek/satal`'a (kur.sh zamanlar).
 
 Aşağıdaki Docker yolu, panelsiz ya da Docker'lı bir sunucu içindir.
