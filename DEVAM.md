@@ -4,9 +4,9 @@
 HestiaCP; Docker'sız kurulum, adımlar `crm/KURULUM.md` ve `crm/deploy/yerel/`). Alan adının DNS'i Wix'te.
 Google ile giriş çalışıyor (Google uygulaması şimdilik "Testing", yalnız Sadık girebiliyor). Sadık'ın rehberi
 yüklendi (4.328 kişi, 315 mülk, 7 talep, 354 geçmiş ilgi, 38 hatırlatma; yüklemeden önce veritabanı yedeği alındı).
-Giriş: Google önerilir; e-posta + şifre yedek olarak kalır, şifreyle girene Authenticator zorunlu (PR 8).
+Giriş: YALNIZ GOOGLE (Sadık, 08.12.2026 "google ile giriş yapılsın, yeterli"). Şifreli giriş ve Authenticator kodda duruyor ama kapalı (SIFRE_GIRISI=1 ile açılır). Davette kişinin Google (Gmail) adresi yazılmalı.
 Bir süre yalnız Sadık deneyecek; diğerleri sonra davet edilir.
-Sıradaki adımlar: (1) PR 8 (dal `claude/project-thread-0jvv3u`) birleşince sunucudaki kod ana kopyaya çevrilir,
+Sıradaki adımlar: (1) PR 8 birleşti; sunucudaki kod ana kopyaya (main) çevrilecek,
 (2) başkaları katılmadan önce Satal'a gizlilik sayfası eklenip Google uygulaması yayınlanır, (3) ayar dosyasındaki
 gönderen adresi satırı kabukla okunabilir hale getirilir, (4) ikinci danışmanın rehberi o danışman katılınca yüklenir,
 (5) Sadık'ın denemesinden çıkan istekler.

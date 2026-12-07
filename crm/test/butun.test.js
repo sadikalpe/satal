@@ -11,6 +11,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || "postgres://satal_ap
 process.env.MIGRATE_DATABASE_URL = YONETIM_DB;
 process.env.NODE_ENV = "test";
 process.env.DENEME_GIRISI = "1";
+process.env.SIFRE_GIRISI = "1"; // eski şifreli giriş yolu da sınansın (yayında kapalı)
 process.env.KUR_OTOMATIK = "0";
 process.env.SITE_ADRESI = "http://localhost:80";
 process.env.SAHIP_EPOSTA = "patron@ornek.test";
@@ -1202,4 +1203,22 @@ test("ayrılan danışman: hesap kapanır, rehberi devredilir, çakışan numara
   assert.match(/id="hatirlanmayan"[\s\S]*/.exec(kontrol)[0], /Mehmet&#39;in açık sorusu/); assert.doesNotMatch(kontrol.split('id="hatirlanmayan"')[0], /Mehmet&#39;in açık sorusu/);
   assert.equal((await sistem((q) => q("select 1 from kisiler where sahip_id = $1", [K.mehmet]))).length, 0);
   assert.ok((await sistem((q) => q("select 1 from eslesmeler where gecerli and talep_sahip_id <> mulk_sahip_id"))).length === 0);
+});
+
+test("Yalnız Google ile giriş (yayındaki ayar): şifre kutuları yok, şifre ve Authenticator sayfaları açılmaz", async () => {
+  hizTemizle();
+  const { ayar } = await import("../src/ayar.js");
+  ayar.sifreGirisi = false;
+  try {
+    const t = new Tarayici();
+    const giris = (await t.al("/giris")).body;
+    assert.match(giris, /Google ile giriş yap/);
+    assert.doesNotMatch(giris, /name="sifre"|Şifremi unuttum/);
+    for (const yol of ["/sifremi-unuttum", "/giris/kod", "/sifre/herhangi"]) {
+      const r = await t.al(yol);
+      assert.equal(r.statusCode, 302, yol); assert.equal(r.headers.location, "/giris", yol);
+    }
+    const r = await t.gonder("/giris", { eposta: "ayse@ornek.test", sifre: "ayse-parolasi-12" });
+    assert.equal(r.headers.location, "/giris"); assert.ok(!t.cerez.satal_oturum);
+  } finally { ayar.sifreGirisi = true; }
 });
