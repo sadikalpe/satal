@@ -624,7 +624,7 @@ test("kontrol listesi: adıyla yazılan getiren / tanıştıran kaydedilince sor
   assert.doesNotMatch(b, /style="/);
   assert.deepEqual(await sayilar(), { ...once, kim: once.kim + 3 });
   const anaEkran = (await ayse.al("/")).body;
-  assert.match(anaEkran, new RegExp(`<a href="/kontrol">Kontrol listenizde ${once.kim + once.teyit + 3} açık soru var</a>`)); assert.match(anaEkran, /<a href="\/kontrol">Kontrol listesi<\/a>/);
+  assert.match(anaEkran, new RegExp(`<a href="/kontrol">Kontrol listenizde ${once.kim + once.teyit + 3} açık soru var</a>`)); assert.match(anaEkran, /<a href="\/kontrol"[^>]*>.*kontrol bekliyor/);
 
   // GİZLİLİK: başka danışman, yönetici ve sistem sahibi bu kayıtları kontrol listesinde görmez; kimse başkasının kaydını yanıtlayamaz
   for (const t of [mehmet, mudur, patron]) assert.doesNotMatch(await liste(t), /Mualla|Kontrol dairesi|Kontrol Tanıdık/);
@@ -790,7 +790,7 @@ test("güncel bilgi kuralı: bilgisi 9 ayı geçen yer ve teyidi 6 ayı geçen t
   const teyitTarihi = async (tablo, id) => (await sistem((q) => q.bir(`select to_char(son_teyit_at, 'YYYY-MM-DD') as t from ${tablo} where id = $1`, [id]))).t;
   // Ana ekrandaki bir sorunun kartında, verilen kaydın satırı (sorulmuyorsa boş)
   const YER_SORUSU = "Bu yerler hâlâ satışta mı?", TALEP_SORUSU = "Bu kişiler hâlâ arıyor mu?";
-  const soru = async (t, baslik, id) => ((await t.al("/")).body.split(`<h2>${baslik}</h2>`)[1] ?? "").split('<div class="kart">')[0].split("<li>").find((x) => x.includes(id)) ?? "";
+  const soru = async (t, baslik, id) => ((await t.al("/")).body.split(`<h2>${baslik}`)[1] ?? "").split(/<div class="kart[ "]/)[0].split("<li>").find((x) => x.includes(id)) ?? "";
   // Bir karttaki bilgi listesi (başlığından listesinin sonuna kadar) ve bir listede verilen kaydın satırı
   const kutu = (govde, baslik) => (govde.split(`<h2>${baslik}`)[1] ?? "").split("</ul>")[0];
   const liSatiri = (govde, id) => govde.split("<li>").find((x) => x.includes(id)) ?? "";

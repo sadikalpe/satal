@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import { islem } from "../db.js";
 import { html, jsonGom, nitelik } from "../lib/html.js";
-import { sayfa, ampul, alan, paraAlani, csrfAlani, bos, rozet } from "../gorunum/duzen.js";
+import { sayfa, ampul, alan, paraAlani, csrfAlani, bos, rozet, simge, kisiAvatari } from "../gorunum/duzen.js";
 import { konumSecici, konumOku, VARSAYILAN_IL } from "../gorunum/konum.js";
 import { eslesmeSatiri, mulkTarifi, talepTarifi, fiyatYaz, kisiEtiketleri, eskiIlgiKarti, ISLEM_ADI } from "../gorunum/parcalar.js";
 import { KATEGORILER, kategori } from "../alan/kategoriler.js";
@@ -57,29 +57,35 @@ export default async function (app) {
     const bosMu = !v.yeni.length && !v.sozler.length && !v.aranmayan.length && !v.teyit.length && !v.yerTeyit.length;
     const dustu = html`<span class="etiket-k sari">eşleşmeye girmiyor</span>`;
     return reply.sayfa(sayfa(req, { baslik: "Bugün", icerik: html`
-      <a class="dugme buyuk genis" href="/kim-alir">Elimde bir mülk var, kim alır?</a>
+      <div class="karsilama"><div><span class="tarih">${new Date().toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Istanbul" })}</span>
+        <h1>${selam()}, ${(req.kullanici.ad || "").split(" ")[0]}</h1></div></div>
+      <div class="ozet">
+        <a href="/kisiler">${simge("kisiler")}<b>${sayiYaz(v.sayilar.kisi)}</b><span>kişi</span></a>
+        <a href="/mulkler">${simge("mulkler")}<b>${sayiYaz(v.sayilar.mulk)}</b><span>satıştaki mülk</span></a>
+        <a href="/talepler">${simge("talepler")}<b>${sayiYaz(v.sayilar.talep)}</b><span>açık talep</span></a>
+        <a href="/kontrol"${nitelik('class="dikkat"', v.kontrol.kim + v.kontrol.teyit > 0)}>${simge("kontrol")}<b>${sayiYaz(v.kontrol.kim + v.kontrol.teyit)}</b><span>kontrol bekliyor</span></a>
+      </div>
+      <a class="kim-alir-kart" href="/kim-alir">${simge("anahtar")}<span><b>Elimde bir mülk var, kim alır?</b><small>Mülkü yazın, rehberinizden uygun alıcıları puanıyla görün</small></span>${simge("sag", "ok")}</a>
       ${v.bekleyen ? html`<p class="bilgi-kutu"><a href="/yonetim/ekip">${v.bekleyen} üyelik onayınızı bekliyor</a></p>` : ""}
-      ${v.kontrol.kim + v.kontrol.teyit ? html`<p class="bilgi-kutu"><a href="/kontrol">Kontrol listenizde ${v.kontrol.kim + v.kontrol.teyit} açık soru var</a>
-        <small>(${[v.kontrol.kim ? `${v.kontrol.kim} kayıtta getiren ya da tanıştıran rehberden seçilmedi` : "", v.kontrol.teyit ? `${v.kontrol.teyit} kayıt teyit bekliyor` : ""].filter(Boolean).join(", ")})</small></p>` : ""}
-      <div class="baslik-satiri ust-bosluk"><h1>Bugün kimi aramalıyım? ${ampul("bugun")}</h1></div>
+      ${v.kontrol.kim + v.kontrol.teyit ? html`<div class="kontrol-serit">${simge("kontrol")}<span><a href="/kontrol">Kontrol listenizde ${v.kontrol.kim + v.kontrol.teyit} açık soru var</a>
+        <small>${[v.kontrol.kim ? `${v.kontrol.kim} kayıtta getiren ya da tanıştıran rehberden seçilmedi` : "", v.kontrol.teyit ? `${v.kontrol.teyit} kayıt teyit bekliyor` : ""].filter(Boolean).join(", ")}</small></span></div>` : ""}
+      <div class="bolum-baslik"><h1>Bugün kimi aramalıyım? ${ampul("bugun")}</h1></div>
       ${bosMu ? html`<div class="kart">${bos(v.sayilar.kisi ? "Bugün için bekleyen bir şey yok." : "Henüz rehberiniz boş. Başlamak için rehberinizi yükleyin.", v.sayilar.kisi ? "" : html`<a class="dugme" href="/kisiler/yukle">Rehberimi yükle</a>`)}</div>` : ""}
-      ${v.sozler.length ? html`<div class="kart"><h2>Geri arama sözü verdikleriniz</h2><ul class="liste">${v.sozler.map((s) => html`<li>
+      ${v.sozler.length ? html`<div class="kart sicak"><h2>Geri arama sözü verdikleriniz<span class="sayi-cip">${v.sozler.length}</span></h2><ul class="liste">${v.sozler.map((s) => html`<li>${kisiAvatari(s.kisi_ad)}
           <div class="govde"><a class="ad" href="/kisiler/${s.kisi_id}">${s.kisi_ad}</a><small>${tarihYaz(s.tarih)}${s.notu ? " · " + s.notu : ""}</small></div>
           <div class="yan"><form method="post" action="/hatirlatmalar/${s.id}/tamam" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk sade">Arandı ✓</button></form></div></li>`)}</ul></div>` : ""}
-      ${v.yeni.length ? html`<div class="kart"><h2>Yeni eşleşmeler</h2><ul class="liste">${v.yeni.map((e) => eslesmeSatiri({ ...e, mulk_tarifi: `${e.kisi_ad} için: ${mulkTarifi(e, konum)}`, fiyat_yazi: fiyatYaz(e), durum: "" }, { yon: "mulk", konum,
+      ${v.yeni.length ? html`<div class="kart"><h2>Yeni eşleşmeler<span class="sayi-cip">${v.yeni.length}</span></h2><ul class="liste">${v.yeni.map((e) => eslesmeSatiri({ ...e, mulk_tarifi: `${e.kisi_ad} için: ${mulkTarifi(e, konum)}`, fiyat_yazi: fiyatYaz(e), durum: "" }, { yon: "mulk", konum,
           ekDugme: html`<a class="dugme kucuk" href="/mesaj?kisi=${e.kisi_id}&mulk=${e.mulk_id}&talep=${e.talep_id}">Mesaj</a>` }))}</ul></div>` : ""}
-      ${v.aranmayan.length ? html`<div class="kart"><h2>Uzun süredir aramadığınız A potansiyelliler</h2><ul class="liste">${v.aranmayan.map((k) => html`<li>
+      ${v.aranmayan.length ? html`<div class="kart"><h2>Uzun süredir aramadığınız A potansiyelliler<span class="sayi-cip">${v.aranmayan.length}</span></h2><ul class="liste">${v.aranmayan.map((k) => html`<li>${kisiAvatari(k.ad)}
           <div class="govde"><a class="ad" href="/kisiler/${k.id}">${k.ad}</a><small>Son temas: ${neKadarOnce(k.son)}</small></div><div class="yan">${rozet("A")}</div></li>`)}</ul></div>` : ""}
-      ${v.teyit.length ? html`<div class="kart"><h2>Bu kişiler hâlâ arıyor mu?</h2><p class="soluk">Bu taleplere ${ayarlar.talep_teyit_ay} aydır dokunulmadı. Bütçe de hâlâ aynı mı, kişiye sorun. Teyidi ${gecerlilikAyi(ayarlar, "talep")} ayı geçen talep eşleşmeye girmez. ${ampul("guncellik")}</p><ul class="liste">${v.teyit.map((t) => html`<li>
+      ${v.teyit.length ? html`<div class="kart sari-kart"><h2>Bu kişiler hâlâ arıyor mu?<span class="sayi-cip">${v.teyit.length}</span></h2><p class="soluk">Bu taleplere ${ayarlar.talep_teyit_ay} aydır dokunulmadı. Bütçe de hâlâ aynı mı, kişiye sorun. Teyidi ${gecerlilikAyi(ayarlar, "talep")} ayı geçen talep eşleşmeye girmez. ${ampul("guncellik")}</p><ul class="liste">${v.teyit.map((t) => html`<li>
           <div class="govde"><a class="ad" href="/talepler/${t.id}">${t.kisi_ad}</a><small>${talepTarifi(t, konum)} · son teyit ${t.son_teyit_at ? tarihYaz(t.son_teyit_at) : "bilinmiyor"}</small>${talepGuncelMi(t, ayarlar) ? "" : html`<div class="etiketler">${dustu}</div>`}</div>
           <div class="yan"><form method="post" action="/talepler/${t.id}/teyit" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk" name="yanit" value="evet">Evet</button> <button class="dugme kucuk sade" name="yanit" value="hayir" data-onay="Talep kapatılsın mı?">Hayır</button></form></div></li>`)}</ul></div>` : ""}
-      ${v.yerTeyit.length ? html`<div class="kart"><h2>Bu yerler hâlâ satışta mı?</h2><p class="soluk">Bu yerlere ${ayarlar.mulk_teyit_ay} aydır dokunulmadı. Fiyat da hâlâ aynı mı, sahibine ya da getirene sorun. Bilgisi ${gecerlilikAyi(ayarlar, "mulk")} ayı geçen yer eşleşmeye girmez. ${ampul("guncellik")}</p><ul class="liste">${v.yerTeyit.map((m) => html`<li>
+      ${v.yerTeyit.length ? html`<div class="kart sari-kart"><h2>Bu yerler hâlâ satışta mı?<span class="sayi-cip">${v.yerTeyit.length}</span></h2><p class="soluk">Bu yerlere ${ayarlar.mulk_teyit_ay} aydır dokunulmadı. Fiyat da hâlâ aynı mı, sahibine ya da getirene sorun. Bilgisi ${gecerlilikAyi(ayarlar, "mulk")} ayı geçen yer eşleşmeye girmez. ${ampul("guncellik")}</p><ul class="liste">${v.yerTeyit.map((m) => html`<li>
           <div class="govde"><a class="ad" href="/mulkler/${m.id}">${mulkTarifi(m, konum)}</a><small>${fiyatYaz(m)}${m.baslik ? " · " + m.baslik : ""} · bilgi tarihi ${m.son_teyit_at ? tarihYaz(m.son_teyit_at) : "bilinmiyor"}</small>${mulkGuncelMi(m, ayarlar) ? "" : html`<div class="etiketler">${dustu}</div>`}</div>
           <div class="yan"><form method="post" action="/mulkler/${m.id}/teyit" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk" name="yanit" value="evet">Evet</button> <button class="dugme kucuk sade" name="yanit" value="hayir" data-onay="Yer pasife alınsın mı?">Hayır</button></form></div></li>`)}</ul></div>` : ""}
-      <div class="izgara iki">
-        <div class="kart"><h3>Dolar kuru</h3>${v.kur ? html`<div class="kur-satiri"><b>1 $ = ${sayiYaz(v.kur.usd_try, 4)} TL</b><small>${v.kur.kaynak} · ${tarihYaz(v.kur.tarih)}</small></div>` : html`<p class="soluk">Kur henüz alınmadı.</p>`}</div>
-        <div class="kart"><h3>Rehberim</h3><p><a href="/kisiler">${v.sayilar.kisi} kişi</a> · <a href="/mulkler">${v.sayilar.mulk} mülk</a> · <a href="/talepler">${v.sayilar.talep} açık talep</a> · <a href="/kontrol">Kontrol listesi</a></p></div>
-      </div>` }));
+      <div class="kart"><div class="kur-satiri"><span class="soluk">Dolar kuru</span>${v.kur ? html`<b>1 $ = ${sayiYaz(v.kur.usd_try, 4)} TL</b><small>${v.kur.kaynak} · ${tarihYaz(v.kur.tarih)}</small>` : html`<small>Kur henüz alınmadı.</small>`}</div></div>
+` }));
   });
 
   // ---------- Elimde bir mülk var, kim alır? ----------
@@ -197,6 +203,10 @@ export default async function (app) {
     const uz = yol.split(".").pop();
     return reply.header("cache-control", "private, max-age=3600").type({ jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[uz] || "application/octet-stream").send(fs.createReadStream(yol));
   });
+}
+function selam() {
+  const saat = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Europe/Istanbul" }));
+  return saat < 5 ? "İyi geceler" : saat < 12 ? "Günaydın" : saat < 18 ? "İyi günler" : "İyi akşamlar";
 }
 function cihazAdi(ua) {
   const s = String(ua || "");
