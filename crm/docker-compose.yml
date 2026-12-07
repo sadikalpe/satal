@@ -1,4 +1,4 @@
-# Satal — sunucu kurulumu (uygulama + veritabanı + Nginx). Ayrıntı: KURULUM.md
+# Satal — sunucu kurulumu (uygulama + veritabanı; isteğe bağlı Nginx). Ayrıntı: KURULUM.md
 services:
   veritabani:
     image: postgres:16
@@ -26,10 +26,15 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgres://satal_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD .env dosyasında olmalı}@veritabani:5432/satal
       MIGRATE_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@veritabani:5432/satal
+    # Yalnızca sunucunun kendisine açık; dışarıdan panelin web sunucusu (HestiaCP Nginx) üzerinden gelinir.
+    ports: ["127.0.0.1:${UYGULAMA_PORTU:-3100}:3000"]
     volumes:
       - yuklemeler:/veri/yuklemeler
 
+  # Kendi Nginx'i: yalnızca sunucuda başka web sunucusu yoksa (`docker compose --profile kendi-nginx up -d`).
+  # Bizim sunucuda HestiaCP 80/443'ü kullandığı için bu kısım çalıştırılmaz.
   nginx:
+    profiles: ["kendi-nginx"]
     image: nginx:1.27
     restart: unless-stopped
     depends_on: [uygulama]

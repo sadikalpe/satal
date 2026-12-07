@@ -1,31 +1,63 @@
 # Satal — sunucuya kurulum
 
-Hedef: Ubuntu 24.04 VDS (2 vCPU / 4 GB), Docker; adres `crm.stagayrimenkul.com.tr`.
+Hedef: kendi sunucumuz (Ubuntu 24.04, HestiaCP paneli kurulu), Docker; adres `satal.stagayrimenkul.com`.
 Şifre ve anahtarlar yalnızca sunucudaki `.env` dosyasında durur; depoya yazılmaz.
 
+Sunucuda HestiaCP 80/443'ü kullanır (WordPress siteleri ve posta da orada). Bu yüzden Satal kendi Nginx'ini
+çalıştırmaz: uygulama ve veritabanı Docker'da, uygulama yalnızca `127.0.0.1:3100`'e açık; panel alan adını
+`deploy/hestia/satal.stpl` şablonuyla oraya yönlendirir, SSL'i panel (Let's Encrypt) alır. Veritabanı dışarıya hiç açılmaz.
+
 ## Önce hazır olması gerekenler
-1. Sunucuya SSH erişimi ve DNS'te `crm` kaydının sunucu IP'sine yönlenmesi.
-2. Google ile giriş için OAuth istemcisi (yönlendirme adresi: `https://crm.stagayrimenkul.com.tr/giris/google/donus`).
-3. E-posta gönderimi için SMTP bilgileri (davet ve şifre belirleme bağlantıları).
+1. Sunucuya anahtarla SSH erişimi; DNS'te `satal` → sunucu IP'si (A kaydı; alan adı Wix'te olduğu sürece Wix'in
+   alan adı ayarlarından).
+2. Google ile giriş için OAuth istemcisi (yönlendirme adresi: `https://satal.stagayrimenkul.com/giris/google/donus`).
+3. E-posta gönderimi için sunucudaki postada bir kutu (ör. `satal@sadikturanalp.com`): SMTP sunucu adı, 587, kutu şifresi.
 4. İsteğe bağlı: Claude ile mesaj yazdırma için Anthropic API anahtarı.
+
+## Bizim sunucuda kullanılan yol: Docker'sız (önerilen)
+HestiaCP'nin güvenlik duvarı yeniden yüklendiğinde Docker'ın ağ kuralları silinebildiği için bizim sunucuda Satal
+Docker'sız kurulur: PostgreSQL 16 ve Node.js 22 doğrudan sunucuda, Satal bir systemd hizmeti (`satal`), yalnızca
+`127.0.0.1:3100`'de dinler. Hepsini `deploy/yerel/kur.sh` yapar (tekrar çalıştırmak güvenlidir):
+```sh
+curl -fsSL https://raw.githubusercontent.com/sadikalpe/satal/main/crm/deploy/yerel/kur.sh -o /tmp/kur.sh && sudo bash /tmp/kur.sh
+sudo nano /etc/satal/satal.env        # SMTP_PASS, SAHIP_EPOSTA, YONETICI_EPOSTALARI, GOOGLE_CLIENT_ID/SECRET
+sudo systemctl restart satal && journalctl -u satal -n 30
+# DNS kaydı sunucuyu gösterince: alan adı + şablon + SSL
+sudo bash /opt/satal/crm/deploy/yerel/alan-adi.sh      # panelde "satal" kullanıcısı açar (her site ayrı kullanıcı)
+```
+Güncelleme: `cd /opt/satal && sudo -u satalapp git pull && sudo -u satalapp bash -c 'cd crm && npm ci --omit=dev' && sudo systemctl restart satal`.
+Yedek: `deploy/yerel/yedek.sh` her gece 03:15'te `/var/yedek/satal`'a (kur.sh zamanlar).
+
+Aşağıdaki Docker yolu, panelsiz ya da Docker'lı bir sunucu içindir.
 
 ## Kurulum
 ```sh
-# Docker ve sertifika aracı
-apt update && apt install -y docker.io docker-compose-v2 certbot
+# Docker (HestiaCP'nin güvenlik duvarına dokunmaz; uygulama kapısı yalnızca 127.0.0.1'de)
+apt update && apt install -y docker.io docker-compose-v2
 # Kod
-git clone <depo adresi> /opt/satal && cd /opt/satal/crm
+git clone https://github.com/sadikalpe/satal.git /opt/satal && cd /opt/satal/crm
 cp .env.ornek .env && chmod 600 .env      # sonra .env dosyasını doldurun
-# İlk sertifika (Nginx henüz çalışmıyorken)
-certbot certonly --standalone -d crm.stagayrimenkul.com.tr
-mkdir -p /var/www/certbot
 # Başlat (veritabanı kendiliğinden kurulur ve güncellenir)
 docker compose up -d --build
 docker compose logs -f uygulama            # "veritabanı hazır" ve "çalışıyor" görülmeli
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3100/giris   # 200 beklenir
+# Panel şablonu
+cp deploy/hestia/satal.tpl deploy/hestia/satal.stpl /usr/local/hestia/data/templates/web/nginx/
+# Alan adı (KULLANICI = panel kullanıcısı), şablon ve SSL
+v-add-web-domain $KULLANICI satal.stagayrimenkul.com
+v-change-web-domain-proxy-tpl $KULLANICI satal.stagayrimenkul.com satal
+v-add-letsencrypt-domain $KULLANICI satal.stagayrimenkul.com
+v-add-web-domain-ssl-force $KULLANICI satal.stagayrimenkul.com
 ```
-Sertifika yenileme: `certbot renew --webroot -w /var/www/certbot --deploy-hook "docker compose -f /opt/satal/crm/docker-compose.yml exec nginx nginx -s reload"` (certbot zamanlayıcısı kendiliğinden çalıştırır).
+Şablonlar panelin Nginx + Apache düzeni içindir (`%proxy_port%`). Panel yalnız Nginx ile kuruluysa şablonlar
+`templates/web/nginx/php-fpm/` klasörüne konur ve içlerinde `%proxy_port%` → `%web_port%`, `%proxy_ssl_port%` →
+`%web_ssl_port%` yazılır, şablon `v-change-web-domain-tpl` ile seçilir. Apache de kuruluysa alan adının Apache tarafı boş kalır; istekler Nginx şablonunda doğrudan uygulamaya gider.
+Sunucuda kendi Nginx'iyle (panel olmadan) kurmak gerekirse: `docker compose --profile kendi-nginx up -d` ve
+`deploy/nginx/satal.conf` (sertifika certbot ile).
 
 ## İlk giriş
+Şifreyle giren danışmanlar ilk girişte telefonlarına Google Authenticator kurar (ekranda QR kare çıkar), sonra her
+şifreli girişte kodu yazar. Google ile girenlere kod sorulmaz. Telefonunu kaybeden için Yönetim → Ekip → "Authenticator'ı sıfırla".
 `.env` içindeki `SAHIP_EPOSTA` ve `YONETICI_EPOSTALARI` adresleriyle "Google ile giriş" yapan kişiler doğrudan
 yetkilendirilir. Danışmanlar Yönetim → Ekip ekranından davet edilir.
 
@@ -103,4 +135,5 @@ cd /opt/satal && git pull && cd crm && docker compose up -d --build
 ```
 
 ## Güvenlik duvarı
-Yalnızca 22 (SSH), 80 ve 443 açık olmalı. Veritabanı ve uygulama portları dışarıya açılmaz.
+Panelin güvenlik duvarı olduğu gibi kalır. Satal için yeni kapı açılmaz: uygulama 127.0.0.1:3100'de, veritabanı
+yalnızca Docker'ın iç ağında.

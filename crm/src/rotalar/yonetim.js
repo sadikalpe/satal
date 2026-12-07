@@ -24,7 +24,7 @@ const MODULLER = [{ kod: "crm", ad: "Müşteri takibi (CRM)" }, { kod: "claude_m
 const EYLEM_ADI = { kisi_eklendi: "Kişi ekledi", kisi_degisti: "Kişiyi değiştirdi", kisi_silindi: "Kişi sildi", mulk_eklendi: "Mülk ekledi", mulk_degisti: "Mülkü değiştirdi", mulk_silindi: "Mülk sildi", mulk_durum: "Mülk durumunu değiştirdi", mulk_teyit: "Mülkü teyit etti",
   talep_eklendi: "Talep ekledi", talep_degisti: "Talebi değiştirdi", talep_silindi: "Talep sildi", talep_teyit: "Talebi teyit etti", rehber_yuklendi: "Rehber yükledi", belge_eklendi: "Belge ekledi", giris: "Giriş yaptı", giris_basarisiz: "Hatalı giriş denemesi",
   davet: "Davet gönderdi", uyelik_basvurusu: "Üyelik başvurusu", uyelik_onay: "Üyeliği onayladı", uyelik_kapat: "Üyeliği kapattı", uyelik_ac: "Üyeliği açtı", oturumlar_kapatildi: "Oturumları kapattı", moduller: "Bölümleri değiştirdi", devret: "Rehberi devretti",
-  ayar: "Ayar değiştirdi", kur: "Kur girdi", komsuluk: "Komşuluk değiştirdi", yardim: "Yardım metnini değiştirdi", disa_aktarma: "Dışa aktardı", kalici_silme: "Kalıcı sildi", ekip_eslesme: "Ekip eşleşmesini işaretledi", gizlilik_onayi: "Gizlilik beyanını onayladı", claude_mesaji: "Claude'a mesaj yazdırdı", sifre_belirlendi: "Şifre belirledi",
+  ayar: "Ayar değiştirdi", kur: "Kur girdi", komsuluk: "Komşuluk değiştirdi", yardim: "Yardım metnini değiştirdi", disa_aktarma: "Dışa aktardı", kalici_silme: "Kalıcı sildi", ekip_eslesme: "Ekip eşleşmesini işaretledi", gizlilik_onayi: "Gizlilik beyanını onayladı", claude_mesaji: "Claude'a mesaj yazdırdı", sifre_belirlendi: "Şifre belirledi", iki_adim_kuruldu: "Authenticator kurdu", iki_adim_sifirlandi: "Authenticator'ı sıfırladı", kod_basarisiz: "Yanlış Authenticator kodu",
   kontrol_baglandi: "Getireni / tanıştıranı rehbere bağladı", kontrol_yanitlandi: "“Bu kim?” sorusunu yanıtladı", kontrol_edildi: "Kontrol etti", kontrol_yanlis: "Varsayımı yanlış buldu", toplu_aktarim: "Toplu aktarım" };
 const csvHucre = (v) => { let s = v == null ? "" : Array.isArray(v) ? v.join(" | ") : typeof v === "object" ? JSON.stringify(v) : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 
@@ -65,7 +65,8 @@ export default async function (app) {
   app.get("/yonetim/ekip", yonetici, async (req, reply) => {
     const v = await islem(req.kullanici, (q) => q.sistem(async () => ({
       liste: await q(`select u.*, (select count(*) from kisiler k where k.sahip_id = u.id and k.silindi_at is null) as kisi,
-          (select max(son_gorulme_at) from oturumlar o where o.kullanici_id = u.id) as son from kullanicilar u
+          (select max(son_gorulme_at) from oturumlar o where o.kullanici_id = u.id) as son,
+          exists (select 1 from iki_adim i where i.kullanici_id = u.id) as iki_adim from kullanicilar u
           order by case u.durum when 'onay_bekliyor' then 0 when 'aktif' then 1 when 'eposta_bekliyor' then 2 else 3 end, u.ad`),
       davetler: await q("select d.eposta, d.bitis_at, u.ad as davet_eden from davetler d join kullanicilar u on u.id = d.davet_eden where d.kullanildi_at is null and d.bitis_at > now() order by d.olusturma_at desc"),
     })));
@@ -82,6 +83,7 @@ export default async function (app) {
           ${islemYapabilir(u) ? html`<div class="dugmeler">
             ${u.durum === "onay_bekliyor" ? html`<form method="post" action="/yonetim/kullanici/${u.id}/onay" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk">Üyeliği onayla</button></form>` : ""}
             ${u.durum === "aktif" ? html`<form method="post" action="/yonetim/kullanici/${u.id}/oturum-kapat" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk sade">Oturumlarını kapat</button></form>` : ""}
+            ${u.iki_adim ? html`<form method="post" action="/yonetim/kullanici/${u.id}/iki-adim-sifirla" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk sade" data-onay="${u.ad || u.eposta} için Authenticator sıfırlansın mı? Bütün cihazlardan çıkarılır; bir sonraki şifreli girişte yeniden kurar.">Authenticator'ı sıfırla</button></form>` : ""}
             ${u.durum !== "kapali" ? html`<form method="post" action="/yonetim/kullanici/${u.id}/kapat" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk tehlike" data-onay="${u.ad || u.eposta} hesabı kapatılsın mı? Giriş yapamaz; rehberi ofiste kalır.">Hesabı kapat</button></form>`
               : html`<form method="post" action="/yonetim/kullanici/${u.id}/ac" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk ikincil">Hesabı yeniden aç</button></form>`}
           </div>` : ""}
@@ -133,6 +135,12 @@ export default async function (app) {
     await q("delete from oturumlar where kullanici_id = $1", [u.id]);
     await kaydet(q, req, "oturumlar_kapatildi", "kullanici", u.id, { kim: "yonetici" });
   }, (u) => `${u.ad} bütün cihazlardan çıkarıldı.`);
+  // Telefonunu kaybeden danışman: Authenticator silinir, oturumları kapanır; sonraki şifreli girişte yeniden kurar.
+  kullaniciIslemi("iki-adim-sifirla", () => true, async (q, u, req) => {
+    await q("delete from iki_adim where kullanici_id = $1", [u.id]);
+    await q("delete from oturumlar where kullanici_id = $1", [u.id]);
+    await kaydet(q, req, "iki_adim_sifirlandi", "kullanici", u.id);
+  }, (u) => `${u.ad || u.eposta} için Authenticator sıfırlandı; bir sonraki girişte yeniden kuracak.`);
   kullaniciIslemi("moduller", () => true, async (q, u, req) => {
     const m = Object.fromEntries(MODULLER.map((x) => [x.kod, isaretli(req.form[x.kod])]));
     await q("update kullanicilar set moduller = $2 where id = $1", [u.id, JSON.stringify(m)]);

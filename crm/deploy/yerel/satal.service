@@ -1,0 +1,34 @@
+# Satal — systemd hizmeti (Docker'sız kurulum). Kopyala: /etc/systemd/system/satal.service
+[Unit]
+Description=Satal CRM
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=satalapp
+Group=satalapp
+WorkingDirectory=/opt/satal/crm
+EnvironmentFile=/etc/satal/satal.env
+Environment=NODE_ENV=production TZ=Europe/Istanbul YUKLEME_KLASORU=/var/lib/satal/yuklemeler
+# Önce veritabanını günceller, sonra uygulamayı başlatır.
+ExecStartPre=/usr/bin/node scripts/migrate.js
+ExecStart=/usr/bin/node src/sunucu.js
+Restart=on-failure
+RestartSec=5
+# Sertleştirme
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/satal
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

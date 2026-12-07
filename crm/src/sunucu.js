@@ -152,7 +152,7 @@ export async function uygulamaKur() {
 
 if (import.meta.url === new URL(process.argv[1], "file:").href) {
   const app = await uygulamaKur();
-  await app.listen({ port: ayar.port, host: "0.0.0.0" });
+  await app.listen({ port: ayar.port, host: ayar.host });
   zamanlayiciBaslat();
   console.log(`Satal ${ayar.adres} adresinde çalışıyor`);
   for (const s of ["SIGINT", "SIGTERM"]) process.on(s, async () => { await app.close(); await kapat(); process.exit(0); });
