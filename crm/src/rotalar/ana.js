@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import { islem } from "../db.js";
 import { html, jsonGom, nitelik } from "../lib/html.js";
-import { sayfa, ampul, alan, paraAlani, csrfAlani, bos, rozet } from "../gorunum/duzen.js";
+import { sayfa, ampul, alan, paraAlani, csrfAlani, bos, rozet, simge } from "../gorunum/duzen.js";
 import { konumSecici, konumOku, VARSAYILAN_IL } from "../gorunum/konum.js";
 import { eslesmeSatiri, mulkTarifi, talepTarifi, fiyatYaz, kisiEtiketleri, eskiIlgiKarti, ISLEM_ADI } from "../gorunum/parcalar.js";
 import { KATEGORILER, kategori } from "../alan/kategoriler.js";
@@ -56,8 +56,25 @@ export default async function (app) {
     }));
     const bosMu = !v.yeni.length && !v.sozler.length && !v.aranmayan.length && !v.teyit.length && !v.yerTeyit.length;
     const dustu = html`<span class="etiket-k sari">eşleşmeye girmiyor</span>`;
+    const simdi = new Date();
+    const saat = Number(simdi.toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", hour: "numeric", hour12: false }));
+    const selam = saat < 5 ? "İyi geceler" : saat < 12 ? "Günaydın" : saat < 18 ? "İyi günler" : "İyi akşamlar";
+    const ilkAd = String(req.kullanici.ad || "").trim().split(/\s+/)[0] || "";
+    const acikSoru = v.kontrol.kim + v.kontrol.teyit;
     return reply.sayfa(sayfa(req, { baslik: "Bugün", icerik: html`
-      <a class="dugme buyuk genis" href="/kim-alir">Elimde bir mülk var, kim alır?</a>
+      <section class="karsilama">
+        <div class="karsilama-ust">
+          <div><p class="tarih">${simdi.toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul", weekday: "long", day: "numeric", month: "long" })}</p>
+          <h1 class="selam">${selam}${ilkAd ? ", " + ilkAd : ""}</h1></div>
+        </div>
+        <div class="sayilar">
+          <a class="sayi-kutu" href="/kisiler"><b>${sayiYaz(v.sayilar.kisi)}</b><span>kişi</span></a>
+          <a class="sayi-kutu" href="/mulkler"><b>${sayiYaz(v.sayilar.mulk)}</b><span>mülk</span></a>
+          <a class="sayi-kutu" href="/talepler"><b>${sayiYaz(v.sayilar.talep)}</b><span>açık talep</span></a>
+          <a class="sayi-kutu${acikSoru ? " dikkat" : ""}" href="/kontrol"><b>${sayiYaz(acikSoru)}</b><span>açık soru</span></a>
+        </div>
+        <a class="kim-alir-dugme" href="/kim-alir">${simge("anahtar")}<span><b>Elimde bir mülk var, kim alır?</b><small>Mülkü tarif et, rehberinden uygun alıcıları bulalım</small></span><i aria-hidden="true">›</i></a>
+      </section>
       ${v.bekleyen ? html`<p class="bilgi-kutu"><a href="/yonetim/ekip">${v.bekleyen} üyelik onayınızı bekliyor</a></p>` : ""}
       ${v.kontrol.kim + v.kontrol.teyit ? html`<p class="bilgi-kutu"><a href="/kontrol">Kontrol listenizde ${v.kontrol.kim + v.kontrol.teyit} açık soru var</a>
         <small>(${[v.kontrol.kim ? `${v.kontrol.kim} kayıtta getiren ya da tanıştıran rehberden seçilmedi` : "", v.kontrol.teyit ? `${v.kontrol.teyit} kayıt teyit bekliyor` : ""].filter(Boolean).join(", ")})</small></p>` : ""}
@@ -78,7 +95,7 @@ export default async function (app) {
           <div class="yan"><form method="post" action="/mulkler/${m.id}/teyit" class="satir-form">${csrfAlani(req)}<button class="dugme kucuk" name="yanit" value="evet">Evet</button> <button class="dugme kucuk sade" name="yanit" value="hayir" data-onay="Yer pasife alınsın mı?">Hayır</button></form></div></li>`)}</ul></div>` : ""}
       <div class="izgara iki">
         <div class="kart"><h3>Dolar kuru</h3>${v.kur ? html`<div class="kur-satiri"><b>1 $ = ${sayiYaz(v.kur.usd_try, 4)} TL</b><small>${v.kur.kaynak} · ${tarihYaz(v.kur.tarih)}</small></div>` : html`<p class="soluk">Kur henüz alınmadı.</p>`}</div>
-        <div class="kart"><h3>Rehberim</h3><p><a href="/kisiler">${v.sayilar.kisi} kişi</a> · <a href="/mulkler">${v.sayilar.mulk} mülk</a> · <a href="/talepler">${v.sayilar.talep} açık talep</a> · <a href="/kontrol">Kontrol listesi</a></p></div>
+        <div class="kart"><h3>Kısa yollar</h3><p class="kisa-yollar"><a href="/kisiler/yeni">+ Kişi</a> <a href="/mulkler/yeni">+ Mülk</a> <a href="/talepler/yeni">+ Talep</a> <a href="/kontrol">Kontrol listesi</a></p></div>
       </div>` }));
   });
 

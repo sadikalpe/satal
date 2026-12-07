@@ -3,7 +3,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { islem } from "../db.js";
 import { html, nitelik, satirli } from "../lib/html.js";
-import { sayfa, ampul, alan, paraAlani, csrfAlani, bos, danismanEtiketi } from "../gorunum/duzen.js";
+import { sayfa, ampul, alan, paraAlani, csrfAlani, bos, danismanEtiketi, avatarHarf } from "../gorunum/duzen.js";
 import { konumSecici, konumOku, bolgeSecici, bolgeleriOku } from "../gorunum/konum.js";
 import { kisiEtiketleri, mulkTarifi, talepTarifi, fiyatYaz, telefonBaglantisi, kapsamSecici, sayfalama, kutular, belgeBolumu, kisiSecici, kaynakYaz, gorusmeTarihi, GORUSME_TURU, SONUC_ADI, MULK_DURUMU, TALEP_DURUMU, ISLEM_ADI, KISI_TIPI, KISI_TIPI_SECENEKLERI } from "../gorunum/parcalar.js";
 import { KATEGORILER, kategori, kategoriAdi, altTurAdi } from "../alan/kategoriler.js";
@@ -160,8 +160,8 @@ export default async function (app) {
       <div class="baslik-satiri"><h1>Kişiler <small>(${v.toplam})</small></h1><div class="dugmeler"><a class="dugme ikincil kucuk" href="/kisiler/yukle">Rehber yükle</a><a class="dugme kucuk" href="/kisiler/yeni">+ Kişi</a></div></div>
       <form class="arama" method="get"><input type="search" name="q" value="${ara}" placeholder="Ad, şirket ya da telefon ara" aria-label="Ara">${pot ? html`<input type="hidden" name="p" value="${pot}">` : ""}${kapsamSecici(v.danismanlar, kap.kimin)}<button class="dugme ikincil">Ara</button></form>
       <div class="sekmeler">${SUZGEC.map(([kod, ad]) => html`<a href="${suzgecAdresi(kod)}"${nitelik('class="etkin"', (pot || "") === kod)}>${ad}</a>`)}</div>
-      <div class="kart">${v.liste.length ? html`<ul class="liste">${v.liste.slice(0, SAYFA).map((k) => html`<li>
-        <div class="govde"><a class="ad" href="/kisiler/${k.id}">${k.ad}</a><small>${telefonYaz(k.telefon)}${k.sirket ? " · " + k.sirket : ""}${k.talep ? ` · ${k.talep} talep` : ""}${k.mulk ? ` · ${k.mulk} mülk` : ""}</small>
+      <div class="kart">${v.liste.length ? html`<ul class="liste kisi-listesi">${v.liste.slice(0, SAYFA).map((k) => html`<li>
+        ${avatarHarf(k.ad)}<div class="govde"><a class="ad" href="/kisiler/${k.id}">${k.ad}</a><small>${telefonYaz(k.telefon)}${k.sirket ? " · " + k.sirket : ""}${k.talep ? ` · ${k.talep} talep` : ""}${k.mulk ? ` · ${k.mulk} mülk` : ""}</small>
           <div class="etiketler">${kisiEtiketleri(k)}${k.sahip_id !== req.kullanici.id ? danismanEtiketi(v.danismanlar.get(k.sahip_id)) : ""}</div></div>
         <div class="yan"><small>${k.son_temas_at ? neKadarOnce(k.son_temas_at) : ""}</small></div></li>`)}</ul>`
         : bos(ara || pot ? "Aramanıza uyan kişi yok." : "Rehberiniz boş.", ara || pot ? "" : html`<a class="dugme" href="/kisiler/yukle">Rehberimi yükle</a>`)}</div>
@@ -237,8 +237,8 @@ export default async function (app) {
     const k = v.k, benim = v.benim, kartYolu = "/kisiler/" + k.id;
     const ana = v.telefonlar[0]?.numara;
     return reply.sayfa(sayfa(req, { baslik: k.ad, geri: { yol: "/kisiler", ad: "Kişiler" }, icerik: html`
-      <div class="kart">
-        <div class="baslik-satiri"><h1>${k.ad}</h1>${benim ? html`<a class="dugme ikincil kucuk" href="/kisiler/${k.id}/duzenle">Düzenle</a>` : ""}</div>
+      <div class="kart kisi-karti">
+        <div class="baslik-satiri"><div class="kisi-kimlik">${avatarHarf(k.ad, "buyuk")}<h1>${k.ad}</h1></div>${benim ? html`<a class="dugme ikincil kucuk" href="/kisiler/${k.id}/duzenle">Düzenle</a>` : ""}</div>
         <div class="etiketler">${kisiEtiketleri(k)}${!benim && k.sahip_id !== req.kullanici.id ? danismanEtiketi(v.danismanlar.get(k.sahip_id)) : ""}</div>
         <dl class="tanim">
           <dt>Telefon</dt><dd>${v.telefonlar.map((t, i) => html`${i ? ", " : ""}${telefonBaglantisi(t.numara)}`)}</dd>
