@@ -53,11 +53,11 @@ export function sayfa(req, { baslik, icerik, geri = null, dar = false, govdeSini
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${baslik ? baslik + " · " : ""}Satal</title>
-<meta name="theme-color" content="#0c3b3c">
+<meta name="theme-color" content="#2b2a28">
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="/statik/manifest.webmanifest">
-<link rel="icon" href="/statik/simge.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/statik/simge-180.png">
+<link rel="icon" href="/statik/simge-192.png?v=2" type="image/png">
+<link rel="apple-touch-icon" href="/statik/simge-180.png?v=2">
 <link rel="preload" href="/statik/yazi/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/statik/stil.css?v=${req.surum}">
 <script src="/statik/uygulama.js?v=${req.surum}" defer></script>
@@ -65,7 +65,7 @@ export function sayfa(req, { baslik, icerik, geri = null, dar = false, govdeSini
 <body class="${k ? "girisli" : "girissiz"} ${govdeSinifi}" data-csrf="${req.csrf}">
 ${k ? html`
 <aside class="yan-menu" aria-label="Ana menü">
-  <a class="marka" href="/"><span class="marka-isaret">S</span><span class="marka-yazi"><b>Satal</b><small>STA Gayrimenkul</small></span></a>
+  <a class="marka" href="/"><img class="marka-logo" src="/statik/sta-logo-acik.png" alt="STA"><span class="marka-yazi"><b>Satal</b><small>STA Gayrimenkul</small></span></a>
   <nav class="yan-nav">
     ${MENU.map((m) => menuOgesi(m))}
     ${menuOgesi(kontrol)}
@@ -74,7 +74,7 @@ ${k ? html`
   <a class="yan-profil" href="/profil">${benAvatari(k)}<span><b>${k.ad || "Profil"}</b><small>${ROL_ADI[k.rol] || ""}</small></span></a>
 </aside>
 <header class="ust">
-  <a class="marka mobil" href="/"><span class="marka-isaret">S</span><b>Satal</b></a>
+  <a class="marka mobil" href="/"><img class="marka-logo" src="/statik/sta-logo.png" alt="STA"><b>Satal</b></a>
   ${yol === "/ara" ? html`<span class="ust-bos"></span>` : html`<form class="ust-ara" action="/ara" method="get" role="search">${simge("ara")}<input type="search" name="q" placeholder="Her şeyde ara" aria-label="Her şeyde ara"></form>`}
   <a class="profil-dugme" href="/profil" title="Profil">${benAvatari(k)}</a>
 </header>` : ""}
