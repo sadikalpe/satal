@@ -1,15 +1,15 @@
-# Kaldığımız yer (01.12.2026)
+# Kaldığımız yer (08.12.2026)
 
-**Şu an:** Eşleşmeye "güncel bilgi kuralı" eklendi (Sadık, 26.11.2026: eşleşmede kullanılan bilgi en fazla 9 aylık
-olur; daha eskisi yalnızca "bilgi" olarak gösterilir). Kural aktarım kitabında, sohbetteki önerilerde ve Satal'da
-uygulanıyor (aşağıda "Güncel bilgi kuralı"). İkinci bir danışmanın rehberi de ayrı bir aktarım kitabına işlendi;
-adlardan çıkan potansiyel kişiler o danışmanın dolduracağı bir Google Sheets dosyasına dizildi (aşağıda). PR 7 hâlâ açık, Sadık'ın onayını bekliyor (dal `claude/project-thread-zypzh0`); içinde kontrol listesi,
-26.11.2026 eklemeleri (adsız hitap, aktarımda seslenilecek ad, bir talepte birden çok mahalle) ve güncel bilgi kuralı
-var. Hafıza eklemeleri ve aktarım PR 6 ile ana kopyada.
-Sıradaki adımlar: (1) PR 7 onaylanınca ana kopyaya alınır, (2) Sadık'tan beklenen yanıtlar: daha önce sorulan
-"bu kim?" soruları; geldikçe kitaplara işlenir, kalanlar üçer üçer sorulur. İkinci danışmanın Google Sheets'teki
-yanıtları gelince onun kitabına işlenir, (3) Sadık'ın sohbete yazdığı her yeni talep ve not kitaba işlenir (aşağıda "Günlük notlar"),
-(4) Halis Bey'den sunucu bilgisi gelince kurulum yapılır ve kitaplar yüklenir (`crm/KURULUM.md`).
+**Şu an:** Yeni Satal sunucuya kuruldu ve çalışıyor: https://satal.stagayrimenkul.com (kendi Radore sunucumuz,
+HestiaCP; Docker'sız kurulum, adımlar `crm/KURULUM.md` ve `crm/deploy/yerel/`). Alan adının DNS'i Wix'te.
+Google ile giriş çalışıyor (Google uygulaması şimdilik "Testing", yalnız Sadık girebiliyor). Sadık'ın rehberi
+yüklendi (4.328 kişi, 315 mülk, 7 talep, 354 geçmiş ilgi, 38 hatırlatma; yüklemeden önce veritabanı yedeği alındı).
+Giriş: Google önerilir; e-posta + şifre yedek olarak kalır, şifreyle girene Authenticator zorunlu (PR 8).
+Bir süre yalnız Sadık deneyecek; diğerleri sonra davet edilir.
+Sıradaki adımlar: (1) PR 8 (dal `claude/project-thread-0jvv3u`) birleşince sunucudaki kod ana kopyaya çevrilir,
+(2) başkaları katılmadan önce Satal'a gizlilik sayfası eklenip Google uygulaması yayınlanır, (3) ayar dosyasındaki
+gönderen adresi satırı kabukla okunabilir hale getirilir, (4) ikinci danışmanın rehberi o danışman katılınca yüklenir,
+(5) Sadık'ın denemesinden çıkan istekler.
 
 ## Yeni Satal yazıldı (23–24.11.2026) — `crm/` klasörü
 Sadık "yaz, dene, denet" dedi; ilk sürüm tam kapsamlı yazıldı, yerelde çalıştırılıp denendi. **Sunucuya kurulmadı**
