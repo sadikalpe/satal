@@ -10,6 +10,7 @@ Sıradaki adımlar: (1) PR 8 (dal `claude/project-thread-0jvv3u`) birleşince su
 (2) başkaları katılmadan önce Satal'a gizlilik sayfası eklenip Google uygulaması yayınlanır, (3) ayar dosyasındaki
 gönderen adresi satırı kabukla okunabilir hale getirilir, (4) ikinci danışmanın rehberi o danışman katılınca yüklenir,
 (5) Sadık'ın denemesinden çıkan istekler.
+**Yeni görünüm (08.12.2026):** Sadık arayüzü sade buldu ("iyinin daha iyisi vardır"). Aynı dalda yeni görünüm yapıldı: geniş ekranda sol menü, Inter yazı tipi (sunucudan), çizgi simgeler, ana ekranda selam + özet kutuları + "kim alır" kartı, kişilerde baş harf avatarları. Sadık'ın onayı bekleniyor; onaylanınca sunucuya alınır. Kalan sayfalar (mülk/talep formları, yönetim) yeni stilden otomatik pay aldı, ayrıca elden geçirilebilir.
 
 ## Yeni Satal yazıldı (23–24.11.2026) — `crm/` klasörü
 Sadık "yaz, dene, denet" dedi; ilk sürüm tam kapsamlı yazıldı, yerelde çalıştırılıp denendi. **Sunucuya kurulmadı**
