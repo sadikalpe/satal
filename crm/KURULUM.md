@@ -27,11 +27,11 @@ docker compose logs -f uygulama            # "veritabanı hazır" ve "çalışı
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3100/giris   # 200 beklenir
 # Panel şablonu
 cp deploy/hestia/satal.tpl deploy/hestia/satal.stpl /usr/local/hestia/data/templates/web/nginx/
-# Alan adı (panel kullanıcısı: staadmin), şablon ve SSL
-v-add-web-domain staadmin satal.stagayrimenkul.com.tr
-v-change-web-domain-proxy-tpl staadmin satal.stagayrimenkul.com.tr satal
-v-add-letsencrypt-domain staadmin satal.stagayrimenkul.com.tr
-v-add-web-domain-ssl-force staadmin satal.stagayrimenkul.com.tr
+# Alan adı (KULLANICI = panel kullanıcısı), şablon ve SSL
+v-add-web-domain $KULLANICI satal.stagayrimenkul.com.tr
+v-change-web-domain-proxy-tpl $KULLANICI satal.stagayrimenkul.com.tr satal
+v-add-letsencrypt-domain $KULLANICI satal.stagayrimenkul.com.tr
+v-add-web-domain-ssl-force $KULLANICI satal.stagayrimenkul.com.tr
 ```
 Şablonlar panelin Nginx + Apache düzeni içindir (`%proxy_port%`). Panel yalnız Nginx ile kuruluysa şablonlar
 `templates/web/nginx/php-fpm/` klasörüne konur ve içlerinde `%proxy_port%` → `%web_port%`, `%proxy_ssl_port%` →
