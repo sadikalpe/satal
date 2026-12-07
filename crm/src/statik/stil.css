@@ -184,3 +184,7 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 details.sor-kutu > summary { display: block; margin: 0; font-weight: 600; color: #7a4d00; }
 details.sor-kutu[open] > summary { margin-bottom: 10px; }
 .liste > li > input[type=checkbox] { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; accent-color: var(--ana); }
+
+/* Authenticator kurulumundaki QR kare */
+.karekod { display: flex; justify-content: center; margin: 1rem 0; }
+.karekod svg { width: 220px; height: 220px; background: #fff; padding: 8px; border-radius: 8px; }

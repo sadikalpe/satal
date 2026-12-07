@@ -40,6 +40,8 @@ Sunucuda kendi Nginx'iyle (panel olmadan) kurmak gerekirse: `docker compose --pr
 `deploy/nginx/satal.conf` (sertifika certbot ile).
 
 ## İlk giriş
+Şifreyle giren danışmanlar ilk girişte telefonlarına Google Authenticator kurar (ekranda QR kare çıkar), sonra her
+şifreli girişte kodu yazar. Google ile girenlere kod sorulmaz. Telefonunu kaybeden için Yönetim → Ekip → "Authenticator'ı sıfırla".
 `.env` içindeki `SAHIP_EPOSTA` ve `YONETICI_EPOSTALARI` adresleriyle "Google ile giriş" yapan kişiler doğrudan
 yetkilendirilir. Danışmanlar Yönetim → Ekip ekranından davet edilir.
 

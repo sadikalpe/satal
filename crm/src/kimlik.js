@@ -59,3 +59,39 @@ export function hizSiniri(anahtar, n, pencereSn) {
 }
 export const hizSifirla = (anahtar) => sayaclar.delete(anahtar);
 export const hizTemizle = () => sayaclar.clear();
+
+// ---------- İki adımlı doğrulama (TOTP, RFC 6238: SHA-1, 30 saniye, 6 hane) ----------
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+export function totpGizliUret() {
+  const b = crypto.randomBytes(20);
+  let bit = 0, deger = 0, s = "";
+  for (const x of b) { deger = (deger << 8) | x; bit += 8; while (bit >= 5) { s += B32[(deger >>> (bit - 5)) & 31]; bit -= 5; } }
+  if (bit > 0) s += B32[(deger << (5 - bit)) & 31];
+  return s;
+}
+function b32Coz(s) {
+  let bit = 0, deger = 0; const cikti = [];
+  for (const c of String(s).replace(/[\s=]/g, "").toUpperCase()) {
+    const i = B32.indexOf(c); if (i < 0) continue;
+    deger = (deger << 5) | i; bit += 5;
+    if (bit >= 8) { cikti.push((deger >>> (bit - 8)) & 255); bit -= 8; }
+  }
+  return Buffer.from(cikti);
+}
+export function totpKodu(gizli, adim) {
+  const sayac = Buffer.alloc(8); sayac.writeBigUInt64BE(BigInt(adim));
+  const h = crypto.createHmac("sha1", b32Coz(gizli)).update(sayac).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+export const totpAdim = (zamanMs = Date.now()) => Math.floor(zamanMs / 30000);
+// Kod doğruysa kabul edilen adımı döndürür (saat kayması için ±1 adım); değilse null. sonAdim ve öncesi reddedilir.
+export function totpDogrula(gizli, kod, sonAdim = 0, zamanMs = Date.now()) {
+  const k = String(kod || "").replace(/\s/g, "");
+  if (!/^\d{6}$/.test(k)) return null;
+  const simdi = totpAdim(zamanMs);
+  for (const a of [simdi - 1, simdi, simdi + 1]) if (a > Number(sonAdim) && sabitKarsilastir(totpKodu(gizli, a), k)) return a;
+  return null;
+}
+export const totpAdresi = (gizli, eposta) =>
+  `otpauth://totp/${encodeURIComponent("Satal:" + eposta)}?secret=${gizli}&issuer=Satal&algorithm=SHA1&digits=6&period=30`;

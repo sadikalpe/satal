@@ -1047,7 +1047,28 @@ test("üyelik: davet → e-posta ile şifre belirleme → yönetici onayı → g
   r = await giris("yanlis-parola-123");
   assert.ok(!t.cerez.satal_oturum);
   r = await giris("uzun-bir-parola-1");
-  assert.ok(t.cerez.satal_oturum, "onaydan sonra giriş yapılır");
+  assert.equal(r.headers.location, "/giris/kod", "şifre doğruysa Authenticator kodu istenir");
+  assert.ok(!t.cerez.satal_oturum, "koddan önce oturum açılmaz");
+  // İlk girişte Authenticator kurulur: QR kare ve kurulum anahtarı gösterilir
+  const kurulum = await t.al("/giris/kod");
+  assert.equal(kurulum.statusCode, 200); assert.match(kurulum.body, /Authenticator kurulumu/); assert.match(kurulum.body, /<svg/);
+  const gizli = /<code>([A-Z2-7 ]+)<\/code>/.exec(kurulum.body)[1].replace(/ /g, "");
+  const { totpKodu, totpAdim } = await import("../src/kimlik.js");
+  r = await t.gonder("/giris/kod", { kod: totpKodu(gizli, totpAdim() + 5) });
+  assert.equal(r.headers.location, "/giris/kod"); assert.ok(!t.cerez.satal_oturum, "yanlış kodla girilmez");
+  const ilkKod = totpKodu(gizli, totpAdim());
+  r = await t.gonder("/giris/kod", { kod: ilkKod });
+  assert.ok(t.cerez.satal_oturum, "onaydan sonra şifre + kodla giriş yapılır");
+  assert.ok(await sistem((q) => q.bir("select 1 from iki_adim where kullanici_id = $1", [yeniId])), "anahtar kaydedildi");
+  // Aynı kod ikinci kez kullanılamaz; kayıtlı kullanıcıya kurulum ekranı bir daha gösterilmez
+  const t2 = new Tarayici(); await t2.al("/giris");
+  await t2.gonder("/giris", { eposta: "yeni@ornek.test", sifre: "uzun-bir-parola-1" });
+  const kodSayfasi = await t2.al("/giris/kod");
+  assert.doesNotMatch(kodSayfasi.body, /<svg/); assert.doesNotMatch(kodSayfasi.body, new RegExp(gizli.slice(0, 8)));
+  await t2.gonder("/giris/kod", { kod: ilkKod });
+  assert.ok(!t2.cerez.satal_oturum, "kullanılmış kod reddedilir");
+  // Yönetici gizli anahtarı göremez
+  assert.doesNotMatch((await mudur.al("/yonetim/ekip")).body, new RegExp(gizli.slice(0, 8)));
   assert.equal((await t.al("/")).headers.location, "/gizlilik-onay", "ilk girişte gizlilik beyanı");
   assert.equal((await t.al("/kisiler")).headers.location, "/gizlilik-onay");
   await t.gonder("/gizlilik-onay", { onay: "1" });
@@ -1063,6 +1084,38 @@ test("üyelik: davet → e-posta ile şifre belirleme → yönetici onayı → g
   const y = new Tarayici(); await y.al("/giris");
   await y.gonder("/giris", { eposta: "mudur@ornek.test", sifre: "mudur-parolasi-1" });
   assert.ok(!y.cerez.satal_oturum, "yöneticiler yalnızca Google ile girer");
+});
+
+test("Authenticator: çok yanlış kod engellenir, yönetici sıfırlayınca yeniden kurulur, Google'la girene sorulmaz", async () => {
+  hizTemizle();
+  const { sifreHash, totpKodu, totpAdim } = await import("../src/kimlik.js");
+  await sistem((q) => q("update kullanicilar set sifre_hash = $1 where id = $2", [sifreHash("ayse-parolasi-12"), K.ayse]));
+  const sifreyle = async () => { const t = new Tarayici(); await t.al("/giris"); await t.gonder("/giris", { eposta: "ayse@ornek.test", sifre: "ayse-parolasi-12" }); return t; };
+  let t = await sifreyle();
+  const gizli = /<code>([A-Z2-7 ]+)<\/code>/.exec((await t.al("/giris/kod")).body)[1].replace(/ /g, "");
+  await t.gonder("/giris/kod", { kod: totpKodu(gizli, totpAdim()) });
+  assert.ok(t.cerez.satal_oturum);
+  // Beş yanlış koddan sonra bu giriş biter
+  t = await sifreyle();
+  let son;
+  for (let i = 0; i < 6; i++) son = await t.gonder("/giris/kod", { kod: "000000" });
+  assert.equal(son.statusCode, 429); assert.ok(!t.cerez.satal_oturum);
+  hizTemizle();
+  // Telefonunu kaybetti: yönetici sıfırlar, açık oturumları kapanır, sonraki girişte yeniden kurar
+  const ekip = (await mudur.al("/yonetim/ekip")).body;
+  assert.match(ekip, new RegExp(`/yonetim/kullanici/${K.ayse}/iki-adim-sifirla`));
+  assert.equal((await mudur.gonder(`/yonetim/kullanici/${K.ayse}/iki-adim-sifirla`)).statusCode, 302);
+  assert.equal(await sistem((q) => q.bir("select 1 from iki_adim where kullanici_id = $1", [K.ayse])), null);
+  t = await sifreyle();
+  assert.match((await t.al("/giris/kod")).body, /Authenticator kurulumu/);
+  // Kod sayfası şifre adımı olmadan açılmaz
+  const yabanci = new Tarayici();
+  assert.equal((await yabanci.al("/giris/kod")).headers.location, "/giris");
+  assert.equal((await yabanci.gonder("/giris/kod", { kod: "123456" })).headers.location, "/giris");
+  // Sonraki sınamalar için eski hale getir (sıfırlama ayse'nin açık oturumunu da kapattı)
+  await sistem((q) => q("update kullanicilar set sifre_hash = null where id = $1", [K.ayse]));
+  await ayse.gir("ayse@ornek.test");
+  hizTemizle();
 });
 
 test("çok sayıda hatalı giriş denemesi engellenir", async () => {

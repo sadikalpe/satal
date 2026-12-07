@@ -3,9 +3,10 @@ import crypto from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { ayar } from "../ayar.js";
 import { sistem, islem } from "../db.js";
-import { html, satirli } from "../lib/html.js";
+import { html, ham, satirli } from "../lib/html.js";
 import { sayfa, alan, csrfAlani } from "../gorunum/duzen.js";
-import { CEREZ, sifreHash, sifreDogru, sifreUygunMu, jetonUret, jetonHash, oturumAc, hizSiniri } from "../kimlik.js";
+import QRCode from "qrcode";
+import { CEREZ, cerezAyari, sifreHash, sifreDogru, sifreUygunMu, jetonUret, jetonHash, oturumAc, hizSiniri, totpGizliUret, totpDogrula, totpAdresi } from "../kimlik.js";
 import { epostaGonder, sablonlar } from "../eposta.js";
 import { KullaniciHatasi, kaydet, ayarlarAl } from "../servis/ortak.js";
 import { dosyaTuru, dosyaKaydet } from "../servis/dosya.js";
@@ -32,6 +33,21 @@ function bekleyenEkle(veri) {
   for (const [k, v] of bekleyenler) if (v.bitis < Date.now()) bekleyenler.delete(k);
   return durum;
 }
+// Şifresi doğru, Authenticator kodu beklenen girişler (çerezdeki jeton → { kullaniciId, eposta, sonra, gizli?, deneme })
+const IKI_ADIM_CEREZ = "satal_iki_adim";
+const kodBekleyenler = new Map();
+function kodBekleyenEkle(veri) {
+  const jeton = jetonUret();
+  kodBekleyenler.set(jetonHash(jeton), { ...veri, deneme: 0, bitis: Date.now() + 10 * 60 * 1000 });
+  for (const [k, v] of kodBekleyenler) if (v.bitis < Date.now()) kodBekleyenler.delete(k);
+  return jeton;
+}
+function kodBekleyen(req) {
+  const j = req.cookies?.[IKI_ADIM_CEREZ];
+  const b = j ? kodBekleyenler.get(jetonHash(j)) : null;
+  return b && b.bitis > Date.now() ? { anahtar: jetonHash(j), ...b } : null;
+}
+
 let anahtarlar = null;
 const googleAnahtarlari = () => (anahtarlar ||= createRemoteJWKSet(new URL(ayar.google.anahtarAdresi)));
 export const googleAnahtarlariniSifirla = () => { anahtarlar = null; };
@@ -90,12 +106,74 @@ export default async function (app) {
       }
       if (k.durum === "onay_bekliyor") return { hata: "Üyeliğiniz yönetici onayı bekliyor. Onaylanınca e-posta alacaksınız." };
       if (k.durum !== "aktif") return { hata: "Bu hesap kapalı. Yöneticinize danışın." };
+      // Şifre doğru; oturum Authenticator kodundan sonra açılır.
+      return { kullanici: k };
+    });
+    if (sonuc.hata) return reply.bildir(sonuc.hata, "hata").redirect("/giris");
+    const jeton = kodBekleyenEkle({ kullaniciId: sonuc.kullanici.id, eposta: sonuc.kullanici.eposta, sonra: guvenliSonra(req.form.sonra) });
+    reply.setCookie(IKI_ADIM_CEREZ, jeton, cerezAyari(600));
+    return reply.redirect("/giris/kod");
+  });
+
+  // ---------- Authenticator kodu (şifreyle girenler) ----------
+  app.get("/giris/kod", acik, async (req, reply) => {
+    const b = kodBekleyen(req);
+    if (!b) return reply.bildir("Giriş süresi doldu. Tekrar giriş yapın.", "hata").redirect("/giris");
+    const kayitli = await sistem((q) => q.bir("select 1 from iki_adim where kullanici_id = $1", [b.kullaniciId]));
+    const kodAlani = html`<form class="form" method="post" action="/giris/kod">${csrfAlani(req)}
+        ${alan({ ad: "kod", etiket: "Authenticator'daki 6 haneli kod", zorunlu: true, ek: 'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" autofocus' })}
+        <button class="dugme genis">Doğrula</button></form>
+      <p><a href="/giris">Vazgeç</a></p>`;
+    if (kayitli) return reply.sayfa(sayfa(req, { baslik: "Doğrulama kodu", dar: true, icerik: html`<div class="kart giris-kutu"><h1>Satal</h1>
+      <p>Telefonunuzdaki Authenticator uygulamasını açın ve Satal için gösterilen kodu yazın.</p>${kodAlani}
+      <p class="soluk">Telefonunuzu kaybettiyseniz yöneticinize söyleyin; Authenticator'ı sıfırlar, bir sonraki girişte yeniden kurarsınız.</p></div>` }));
+    const gizli = (kodBekleyenler.get(b.anahtar).gizli ||= totpGizliUret());
+    const karekod = await QRCode.toString(totpAdresi(gizli, b.eposta), { type: "svg", margin: 1, width: 220, errorCorrectionLevel: "M" });
+    return reply.sayfa(sayfa(req, { baslik: "Authenticator kurulumu", dar: true, icerik: html`<div class="kart giris-kutu"><h1>Satal</h1>
+      <h2>Authenticator kurulumu (bir kez)</h2>
+      <p>Satal'a şifreyle girerken güvenlik için telefonunuzdaki bir kod da sorulur.</p>
+      <ol>
+        <li>Telefonunuza <b>Google Authenticator</b> uygulamasını kurun (App Store ya da Google Play'de ücretsiz).</li>
+        <li>Uygulamada <b>+</b> düğmesine basıp <b>QR kodu tara</b> seçeneğine dokunun ve aşağıdaki kareyi okutun.</li>
+        <li>Uygulamada Satal için çıkan 6 haneli kodu aşağıya yazın.</li>
+      </ol>
+      <div class="karekod">${ham(karekod)}</div>
+      <p class="soluk">Kare okunmazsa uygulamada “Kurulum anahtarı gir”i seçip şunu yazın: <code>${gizli.replace(/(.{4})/g, "$1 ").trim()}</code></p>
+      ${kodAlani}</div>` }));
+  });
+  app.post("/giris/kod", acik, async (req, reply) => {
+    const b = kodBekleyen(req);
+    if (!b) return reply.bildir("Giriş süresi doldu. Tekrar giriş yapın.", "hata").redirect("/giris");
+    const kayit = kodBekleyenler.get(b.anahtar);
+    if (++kayit.deneme > 5 || !hizSiniri("kod:" + b.kullaniciId, 10, 900)) {
+      kodBekleyenler.delete(b.anahtar);
+      reply.clearCookie(IKI_ADIM_CEREZ, { path: "/" });
+      throw new KullaniciHatasi("Çok fazla yanlış kod denendi. 15 dakika sonra yeniden giriş yapın.", 429);
+    }
+    const sonuc = await sistem(async (q) => {
+      const k = await q.bir("select * from kullanicilar where id = $1 and durum = 'aktif'", [b.kullaniciId]);
+      if (!k) return { hata: "Bu hesap kapalı. Yöneticinize danışın.", bitir: true };
+      const ia = await q.bir("select gizli, son_adim from iki_adim where kullanici_id = $1 for update", [k.id]);
+      const gizli = ia ? ia.gizli : b.gizli;
+      if (!gizli) return { hata: "Kurulum ekranını yeniden açın." };
+      const adim = totpDogrula(gizli, req.form.kod, ia ? ia.son_adim : 0);
+      if (adim === null) { await kaydet(q, { kullanici: k, ip: req.ip }, "kod_basarisiz", "kullanici", k.id, {}); return { hata: "Kod yanlış ya da süresi geçmiş. Uygulamadaki güncel kodu yazın." }; }
+      if (ia) await q("update iki_adim set son_adim = $2 where kullanici_id = $1", [k.id, adim]);
+      else {
+        await q("insert into iki_adim (kullanici_id, gizli, son_adim) values ($1, $2, $3)", [k.id, gizli, adim]);
+        await kaydet(q, { kullanici: k, ip: req.ip }, "iki_adim_kuruldu", "kullanici", k.id, {});
+      }
       await oturumAc(q, k.id, req, reply);
       await kaydet(q, { kullanici: k, ip: req.ip }, "giris", "kullanici", k.id, { yol: "sifre" });
       return { tamam: true };
     });
-    if (sonuc.hata) return reply.bildir(sonuc.hata, "hata").redirect("/giris");
-    return reply.redirect(guvenliSonra(req.form.sonra));
+    if (sonuc.hata) {
+      if (sonuc.bitir) { kodBekleyenler.delete(b.anahtar); reply.clearCookie(IKI_ADIM_CEREZ, { path: "/" }); return reply.bildir(sonuc.hata, "hata").redirect("/giris"); }
+      return reply.bildir(sonuc.hata, "hata").redirect("/giris/kod");
+    }
+    kodBekleyenler.delete(b.anahtar);
+    reply.clearCookie(IKI_ADIM_CEREZ, { path: "/" });
+    return reply.redirect(b.sonra || "/");
   });
 
   app.post("/cikis", { config: { gizlilikOncesi: true } }, async (req, reply) => {
