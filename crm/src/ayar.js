@@ -6,6 +6,8 @@ const liste = (s) => String(s || "").split(",").map((x) => x.trim().toLowerCase(
 export const ayar = {
   uretim,
   port: Number(e.PORT || 3000),
+  // Docker içinde 0.0.0.0; Docker'sız kurulumda 127.0.0.1 (yalnızca panelin web sunucusu ulaşır)
+  host: e.HOST || "0.0.0.0",
   adres: (e.SITE_ADRESI || "http://localhost:" + (e.PORT || 3000)).replace(/\/$/, ""),
   veritabani: e.DATABASE_URL || "postgres://satal_app:satal_app@localhost:5432/satal",
   veritabaniYonetim: e.MIGRATE_DATABASE_URL || e.DATABASE_URL_YONETIM || "postgres://postgres@localhost:5432/satal",

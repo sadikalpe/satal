@@ -14,6 +14,22 @@ Sunucuda HestiaCP 80/443'ü kullanır (WordPress siteleri ve posta da orada). Bu
 3. E-posta gönderimi için sunucudaki postada bir kutu (ör. `satal@sadikturanalp.com`): SMTP sunucu adı, 587, kutu şifresi.
 4. İsteğe bağlı: Claude ile mesaj yazdırma için Anthropic API anahtarı.
 
+## Bizim sunucuda kullanılan yol: Docker'sız (önerilen)
+HestiaCP'nin güvenlik duvarı yeniden yüklendiğinde Docker'ın ağ kuralları silinebildiği için bizim sunucuda Satal
+Docker'sız kurulur: PostgreSQL 16 ve Node.js 22 doğrudan sunucuda, Satal bir systemd hizmeti (`satal`), yalnızca
+`127.0.0.1:3100`'de dinler. Hepsini `deploy/yerel/kur.sh` yapar (tekrar çalıştırmak güvenlidir):
+```sh
+curl -fsSL https://raw.githubusercontent.com/sadikalpe/satal/main/crm/deploy/yerel/kur.sh -o /tmp/kur.sh && sudo bash /tmp/kur.sh
+sudo nano /etc/satal/satal.env        # SMTP_PASS, SAHIP_EPOSTA, YONETICI_EPOSTALARI, GOOGLE_CLIENT_ID/SECRET
+sudo systemctl restart satal && journalctl -u satal -n 30
+# DNS kaydı sunucuyu gösterince: alan adı + şablon + SSL
+sudo bash /opt/satal/crm/deploy/yerel/alan-adi.sh <panel-kullanıcısı>
+```
+Güncelleme: `cd /opt/satal && sudo -u satal git pull && sudo -u satal bash -c 'cd crm && npm ci --omit=dev' && sudo systemctl restart satal`.
+Yedek: `deploy/yerel/yedek.sh` her gece 03:15'te `/var/yedek/satal`'a (kur.sh zamanlar).
+
+Aşağıdaki Docker yolu, panelsiz ya da Docker'lı bir sunucu içindir.
+
 ## Kurulum
 ```sh
 # Docker (HestiaCP'nin güvenlik duvarına dokunmaz; uygulama kapısı yalnızca 127.0.0.1'de)
