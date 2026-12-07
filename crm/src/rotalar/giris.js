@@ -71,6 +71,8 @@ const bilgiSayfasi = (req, baslik, metin, ek = "") => sayfa(req, { baslik, dar: 
 
 export default async function (app) {
   const acik = { config: { acik: true } };
+  // Şifreli giriş kapalıyken (varsayılan) şifre ve Authenticator sayfaları açılmaz; giriş sayfasına döner.
+  const sifreli = { config: { acik: true }, preHandler: async (req, reply) => { if (!ayar.sifreGirisi) return reply.redirect("/giris"); } };
 
   app.get("/giris", acik, async (req, reply) => {
     if (req.kullanici) return reply.redirect("/");
@@ -79,21 +81,22 @@ export default async function (app) {
     return reply.sayfa(sayfa(req, { baslik: "Giriş", dar: true, icerik: html`
       <div class="kart giris-kutu">
         <h1>Satal</h1><p class="soluk">STA Gayrimenkul</p>
-        ${ayar.google.istemciId ? html`<p><a class="dugme google-dugme genis" href="/giris/google?sonra=${encodeURIComponent(sonra)}">Google ile giriş yap</a></p><div class="ayrac">ya da</div>` : ""}
-        <form class="form" method="post" action="/giris">
+        ${ayar.google.istemciId ? html`<p><a class="dugme google-dugme genis" href="/giris/google?sonra=${encodeURIComponent(sonra)}">Google ile giriş yap</a></p>${ayar.sifreGirisi ? html`<div class="ayrac">ya da</div>` : ""}` : ""}
+        ${ayar.sifreGirisi ? html`<form class="form" method="post" action="/giris">
           ${csrfAlani(req)}<input type="hidden" name="sonra" value="${sonra}">
           ${alan({ ad: "eposta", etiket: "E-posta", tip: "email", zorunlu: true, ek: 'autocomplete="username"' })}
           ${alan({ ad: "sifre", etiket: "Şifre", tip: "password", zorunlu: true, ek: 'autocomplete="current-password"' })}
           <button class="dugme genis">Giriş yap</button>
         </form>
         <p><a href="/sifremi-unuttum">Şifremi unuttum</a></p>
-        <p class="soluk">Yöneticiler Google ile giriş yapar. Üyelik yalnızca yöneticinin gönderdiği davet bağlantısıyla açılır.</p>
+        <p class="soluk">Yöneticiler Google ile giriş yapar. Üyelik yalnızca yöneticinin gönderdiği davet bağlantısıyla açılır.</p>`
+        : html`<p class="soluk">Satal'a Google hesabınızla girersiniz. Üyelik yalnızca yöneticinin gönderdiği davet bağlantısıyla açılır.</p>`}
       </div>
       ${denemeKullanicilari.length ? html`<div class="kart"><h3>Deneme girişi (yalnızca geliştirme ortamı)</h3>
         <ul class="liste">${denemeKullanicilari.map((k) => html`<li><div class="govde"><a class="ad" href="/deneme-giris?eposta=${encodeURIComponent(k.eposta)}">${k.ad}</a><small>${k.rol} · ${k.eposta}</small></div></li>`)}</ul></div>` : ""}` }));
   });
 
-  app.post("/giris", acik, async (req, reply) => {
+  app.post("/giris", sifreli, async (req, reply) => {
     const eposta = String(req.form.eposta || "").trim().toLowerCase(), sifre = String(req.form.sifre || "");
     if (!hizSiniri("giris:" + req.ip, 30, 900) || !hizSiniri("giris:" + eposta, 10, 900)) throw new KullaniciHatasi("Çok fazla deneme yapıldı. 15 dakika sonra tekrar deneyin.", 429);
     const sonuc = await sistem(async (q) => {
@@ -116,7 +119,7 @@ export default async function (app) {
   });
 
   // ---------- Authenticator kodu (şifreyle girenler) ----------
-  app.get("/giris/kod", acik, async (req, reply) => {
+  app.get("/giris/kod", sifreli, async (req, reply) => {
     const b = kodBekleyen(req);
     if (!b) return reply.bildir("Giriş süresi doldu. Tekrar giriş yapın.", "hata").redirect("/giris");
     const kayitli = await sistem((q) => q.bir("select 1 from iki_adim where kullanici_id = $1", [b.kullaniciId]));
@@ -141,7 +144,7 @@ export default async function (app) {
       <p class="soluk">Kare okunmazsa uygulamada “Kurulum anahtarı gir”i seçip şunu yazın: <code>${gizli.replace(/(.{4})/g, "$1 ").trim()}</code></p>
       ${kodAlani}</div>` }));
   });
-  app.post("/giris/kod", acik, async (req, reply) => {
+  app.post("/giris/kod", sifreli, async (req, reply) => {
     const b = kodBekleyen(req);
     if (!b) return reply.bildir("Giriş süresi doldu. Tekrar giriş yapın.", "hata").redirect("/giris");
     const kayit = kodBekleyenler.get(b.anahtar);
@@ -194,10 +197,10 @@ export default async function (app) {
   }
 
   // ---------- Şifremi unuttum ----------
-  app.get("/sifremi-unuttum", acik, (req, reply) => reply.sayfa(sayfa(req, { baslik: "Şifremi unuttum", dar: true, geri: { yol: "/giris", ad: "Giriş" }, icerik: html`
+  app.get("/sifremi-unuttum", sifreli, (req, reply) => reply.sayfa(sayfa(req, { baslik: "Şifremi unuttum", dar: true, geri: { yol: "/giris", ad: "Giriş" }, icerik: html`
     <div class="kart"><h1>Şifremi unuttum</h1><p>E-posta adresinizi yazın; yeni şifre belirleme bağlantısı gönderelim.</p>
     <form class="form" method="post">${csrfAlani(req)}${alan({ ad: "eposta", etiket: "E-posta", tip: "email", zorunlu: true })}<button class="dugme genis">Bağlantı gönder</button></form></div>` })));
-  app.post("/sifremi-unuttum", acik, async (req, reply) => {
+  app.post("/sifremi-unuttum", sifreli, async (req, reply) => {
     const eposta = String(req.form.eposta || "").trim().toLowerCase();
     if (!hizSiniri("unuttum:" + req.ip, 10, 3600)) throw new KullaniciHatasi("Çok fazla istek yapıldı. Bir saat sonra tekrar deneyin.", 429);
     if (epostaGecerli(eposta) && hizSiniri("unuttum:" + eposta, 3, 3600)) {
@@ -217,7 +220,7 @@ export default async function (app) {
   const jetonSatiri = (q, jeton) => q.bir(
     `select j.*, k.eposta, k.durum, k.ad from eposta_jetonlari j join kullanicilar k on k.id = j.kullanici_id
       where j.jeton_hash = $1 and j.kullanildi_at is null and j.bitis_at > now() and k.durum <> 'kapali'`, [jetonHash(jeton)]);
-  app.get("/sifre/:jeton", acik, async (req, reply) => {
+  app.get("/sifre/:jeton", sifreli, async (req, reply) => {
     const j = await sistem((q) => jetonSatiri(q, req.params.jeton));
     if (!j) return reply.code(410).sayfa(bilgiSayfasi(req, "Bağlantı geçersiz", "Bu bağlantının süresi dolmuş ya da daha önce kullanılmış.", html`<p><a class="dugme" href="/sifremi-unuttum">Yeni bağlantı iste</a></p>`));
     return reply.sayfa(sayfa(req, { baslik: "Şifre belirle", dar: true, icerik: html`<div class="kart"><h1>Şifrenizi belirleyin</h1><p class="soluk">${j.eposta}</p>
@@ -226,7 +229,7 @@ export default async function (app) {
         ${alan({ ad: "sifre2", etiket: "Yeni şifre (tekrar)", tip: "password", zorunlu: true, ek: 'autocomplete="new-password"' })}
         <button class="dugme genis">Kaydet</button></form></div>` }));
   });
-  app.post("/sifre/:jeton", acik, async (req, reply) => {
+  app.post("/sifre/:jeton", sifreli, async (req, reply) => {
     const { sifre, sifre2 } = req.form;
     if (sifre !== sifre2) throw new KullaniciHatasi("İki şifre aynı değil.");
     const sorun = sifreUygunMu(sifre);
@@ -256,9 +259,11 @@ export default async function (app) {
         ${alan({ ad: "ad", etiket: "Adınız soyadınız", zorunlu: true, ek: 'maxlength="100" autocomplete="name"' })}
         ${alan({ ad: "telefon", etiket: "Cep telefonunuz", tip: "tel", zorunlu: true, yer: "05xx xxx xx xx" })}
         <label class="alan"><span class="etiket">Fotoğrafınız</span><input type="file" name="foto" accept="image/jpeg,image/png,image/webp" data-kucult="480"><small>Yönetici ekranlarında adınızın yanında görünür.</small></label>
-        ${ayar.google.istemciId ? html`<button class="dugme google-dugme genis" name="yol" value="google">Google ile devam et</button><div class="ayrac">ya da</div>` : ""}
+        ${ayar.google.istemciId ? html`<button class="dugme google-dugme genis" name="yol" value="google">Google ile devam et</button>` : ""}
+        ${ayar.sifreGirisi ? html`${ayar.google.istemciId ? html`<div class="ayrac">ya da</div>` : ""}
         <p class="soluk">E-postayla üyelik: <b>${d.eposta}</b> adresine şifre belirleme bağlantısı gönderilir.</p>
-        <button class="dugme ${ayar.google.istemciId ? "ikincil" : ""} genis" name="yol" value="eposta">E-postama bağlantı gönder</button>
+        <button class="dugme ${ayar.google.istemciId ? "ikincil" : ""} genis" name="yol" value="eposta">E-postama bağlantı gönder</button>`
+        : html`<p class="soluk">Google'da <b>${d.eposta}</b> hesabını seçin; davet bu adres için gönderildi.</p>`}
       </form></div>` }));
   });
   app.post("/davet/:jeton", acik, async (req, reply) => {
@@ -270,6 +275,7 @@ export default async function (app) {
     if (!d) throw new KullaniciHatasi("Bu davet bağlantısı geçersiz.", 410);
     const foto = await fotoKaydet(Array.isArray(f.foto) ? f.foto[0] : f.foto);
     if (f.yol === "google" && ayar.google.istemciId) return googleaGit(reply, { davetId: d.id, uyelik: { ad, telefon, foto } });
+    if (!ayar.sifreGirisi) throw new KullaniciHatasi("Üyelik yalnızca Google hesabıyla açılır. “Google ile devam et”e basın.");
     const jeton = jetonUret();
     await sistem(async (q) => {
       if (await q.bir("select 1 from kullanicilar where eposta = $1", [d.eposta])) throw new KullaniciHatasi("Bu e-posta adresiyle zaten bir üyelik var. Giriş yapmayı ya da “Şifremi unuttum”u deneyin.");

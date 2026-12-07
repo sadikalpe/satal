@@ -75,7 +75,7 @@ export default async function (app) {
     const islemYapabilir = (u) => u.id !== ben.id && u.rol !== "sahip" && (u.rol === "danisman" || sahibim);
     return reply.sayfa(sayfa(req, { baslik: "Ekip", geri: { yol: "/yonetim", ad: "Yönetim" }, icerik: html`<h1>Ekip ve üyelikler</h1>
       <div class="kart"><h2>Davet gönder</h2><p class="soluk">Üyelik yalnızca davetle açılır. Davet edilen kişi üye olduktan sonra sizin onayınızı bekler.</p>
-        <form method="post" action="/yonetim/davet" class="form">${csrfAlani(req)}${alan({ ad: "eposta", etiket: "E-posta adresi", tip: "email", zorunlu: true })}<button class="dugme">Davet gönder</button></form>
+        <form method="post" action="/yonetim/davet" class="form">${csrfAlani(req)}${alan({ ad: "eposta", etiket: "E-posta adresi", tip: "email", zorunlu: true, ipucu: ayar.sifreGirisi ? "" : "Satal'a Google ile girilir: kişinin Google (Gmail) hesabının adresini yazın." })}<button class="dugme">Davet gönder</button></form>
         ${v.davetler.length ? html`<h3>Bekleyen davetler</h3><ul class="liste">${v.davetler.map((d) => html`<li><div class="govde"><span class="ad">${d.eposta}</span><small>${d.davet_eden} davet etti · ${tarihYaz(d.bitis_at)} tarihine kadar geçerli</small></div></li>`)}</ul>` : ""}</div>
       <div class="kart"><ul class="liste">${v.liste.map((u) => html`<li>
         <div class="govde">${danismanEtiketi({ id: u.id, ad: u.ad || u.eposta, foto: !!u.foto_yol })}<small class="blok">${u.eposta} · ${telefonYaz(u.telefon)} · ${ROL_ADI[u.rol]} · ${u.kisi} kişi${u.son ? " · son giriş " + neKadarOnce(u.son) : ""}</small>

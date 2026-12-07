@@ -37,5 +37,8 @@ export const ayar = {
   kurOtomatik: e.KUR_OTOMATIK !== "0",
   // Yalnızca geliştirme ve otomatik testler için: Google olmadan seçilen kullanıcıyla giriş. Yayında her zaman kapalıdır.
   denemeGirisi: !uretim && e.DENEME_GIRISI === "1",
+  // E-posta + şifreyle giriş (ve Authenticator). Sadık 8.12.2026: yalnızca Google ile giriş; şifreli giriş kapalı.
+  // Yalnızca SIFRE_GIRISI=1 verilirse açılır (otomatik testler eski yolu da sınar).
+  sifreGirisi: e.SIFRE_GIRISI === "1",
   oturumGun: 30,
 };
