@@ -11,7 +11,7 @@ Sıradaki adımlar: (1) PR 8 (dal `claude/project-thread-0jvv3u`) birleşince su
 gönderen adresi satırı kabukla okunabilir hale getirilir, (4) ikinci danışmanın rehberi o danışman katılınca yüklenir,
 (5) Sadık'ın denemesinden çıkan istekler.
 
-**Yeni görünüm (08.12.2026, dal `claude/yeni-gorunum`, henüz sunucuda değil):** Sadık "şekil yönünden sınıfta kaldı,
+**Yeni görünüm (08.12.2026, dal `claude/yeni-gorunum`, sunucuda yayında):** Sadık "şekil yönünden sınıfta kaldı,
 iyinin daha iyisi vardır" dedi. Arayüz baştan giydirildi: Plus Jakarta Sans yazı tipi (`crm/src/statik/yazi/`, OFL),
 çizgi simgeler, Bugün ekranında karşılama alanı (selam, sayılar, altın "kim alır?" düğmesi), baş harfli renkli
 avatarlar, yeni kart / liste / form / puan görünümü, telefonda taşma düzeltmeleri. Yalnızca görünüş değişti; 75 test
