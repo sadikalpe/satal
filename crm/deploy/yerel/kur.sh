@@ -3,9 +3,10 @@
 # Kullanım: sudo bash kur.sh
 # Sonrası: /etc/satal/satal.env içindeki SMTP_PASS, GOOGLE_CLIENT_ID/SECRET doldurulur, `systemctl restart satal`.
 set -euo pipefail
-ALAN=satal.stagayrimenkul.com.tr
+ALAN=satal.stagayrimenkul.com
 PORT=3100
 DEPO=https://github.com/sadikalpe/satal.git
+DAL="${DAL:-main}"   # kurulacak dal (varsayılan main)
 
 echo "== Paketler"
 apt-get update -q
@@ -24,7 +25,7 @@ install -d -o root -g satalapp -m 750 /etc/satal
 install -d -o root -g root -m 700 /var/yedek/satal
 
 echo "== Kod"
-if [ ! -d /opt/satal/.git ]; then git clone -q "$DEPO" /opt/satal; else git -C /opt/satal pull -q --ff-only; fi
+if [ ! -d /opt/satal/.git ]; then git clone -q -b "$DAL" "$DEPO" /opt/satal; else git -C /opt/satal fetch -q origin "$DAL" && git -C /opt/satal checkout -q "$DAL" && git -C /opt/satal pull -q --ff-only origin "$DAL"; fi
 chown -R satalapp:satalapp /opt/satal
 sudo -u satalapp bash -c "cd /opt/satal/crm && npm ci --omit=dev --no-audit --no-fund -q"
 

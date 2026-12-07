@@ -4,7 +4,7 @@
 # /etc/satal/hestia-satal dosyasına yazılır (panele bu kullanıcıyla girmek gerekmez).
 # Kullanım: sudo bash alan-adi.sh [panel-kullanıcısı]
 set -euo pipefail
-K="${1:-satal}"; ALAN=satal.stagayrimenkul.com.tr
+K="${1:-satal}"; ALAN=satal.stagayrimenkul.com
 B=/usr/local/hestia/bin
 if ! $B/v-list-user "$K" >/dev/null 2>&1; then
   umask 077; openssl rand -base64 24 > /etc/satal/hestia-$K

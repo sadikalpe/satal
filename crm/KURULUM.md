@@ -1,6 +1,6 @@
 # Satal — sunucuya kurulum
 
-Hedef: kendi sunucumuz (Ubuntu 24.04, HestiaCP paneli kurulu), Docker; adres `satal.stagayrimenkul.com.tr`.
+Hedef: kendi sunucumuz (Ubuntu 24.04, HestiaCP paneli kurulu), Docker; adres `satal.stagayrimenkul.com`.
 Şifre ve anahtarlar yalnızca sunucudaki `.env` dosyasında durur; depoya yazılmaz.
 
 Sunucuda HestiaCP 80/443'ü kullanır (WordPress siteleri ve posta da orada). Bu yüzden Satal kendi Nginx'ini
@@ -10,7 +10,7 @@ Sunucuda HestiaCP 80/443'ü kullanır (WordPress siteleri ve posta da orada). Bu
 ## Önce hazır olması gerekenler
 1. Sunucuya anahtarla SSH erişimi; DNS'te `satal` → sunucu IP'si (A kaydı; alan adı Wix'te olduğu sürece Wix'in
    alan adı ayarlarından).
-2. Google ile giriş için OAuth istemcisi (yönlendirme adresi: `https://satal.stagayrimenkul.com.tr/giris/google/donus`).
+2. Google ile giriş için OAuth istemcisi (yönlendirme adresi: `https://satal.stagayrimenkul.com/giris/google/donus`).
 3. E-posta gönderimi için sunucudaki postada bir kutu (ör. `satal@sadikturanalp.com`): SMTP sunucu adı, 587, kutu şifresi.
 4. İsteğe bağlı: Claude ile mesaj yazdırma için Anthropic API anahtarı.
 
@@ -44,10 +44,10 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3100/giris   # 200 bek
 # Panel şablonu
 cp deploy/hestia/satal.tpl deploy/hestia/satal.stpl /usr/local/hestia/data/templates/web/nginx/
 # Alan adı (KULLANICI = panel kullanıcısı), şablon ve SSL
-v-add-web-domain $KULLANICI satal.stagayrimenkul.com.tr
-v-change-web-domain-proxy-tpl $KULLANICI satal.stagayrimenkul.com.tr satal
-v-add-letsencrypt-domain $KULLANICI satal.stagayrimenkul.com.tr
-v-add-web-domain-ssl-force $KULLANICI satal.stagayrimenkul.com.tr
+v-add-web-domain $KULLANICI satal.stagayrimenkul.com
+v-change-web-domain-proxy-tpl $KULLANICI satal.stagayrimenkul.com satal
+v-add-letsencrypt-domain $KULLANICI satal.stagayrimenkul.com
+v-add-web-domain-ssl-force $KULLANICI satal.stagayrimenkul.com
 ```
 Şablonlar panelin Nginx + Apache düzeni içindir (`%proxy_port%`). Panel yalnız Nginx ile kuruluysa şablonlar
 `templates/web/nginx/php-fpm/` klasörüne konur ve içlerinde `%proxy_port%` → `%web_port%`, `%proxy_ssl_port%` →
