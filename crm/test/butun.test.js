@@ -1222,3 +1222,25 @@ test("Yalnız Google ile giriş (yayındaki ayar): şifre kutuları yok, şifre 
     assert.equal(r.headers.location, "/giris"); assert.ok(!t.cerez.satal_oturum);
   } finally { ayar.sifreGirisi = true; }
 });
+
+test("Kişilerde toplu silme: yalnız yöneticide seçim kutuları; seçilenler tek tek silme kuralıyla silinir, başkasınınki atlanır", async () => {
+  hizTemizle();
+  const a = idAl(await patron.gonder("/kisiler", kisiFormu("Toplu Bir", "0555 777 00 01")));
+  const b = idAl(await patron.gonder("/kisiler", kisiFormu("Toplu İki", "0555 777 00 02")));
+  const c = idAl(await ayse.gonder("/kisiler", kisiFormu("Toplu Ayşe", "0555 777 00 03")));
+  // Danışmanda kutu ve düğme yok, adresi de kapalı
+  assert.doesNotMatch((await ayse.al("/kisiler")).body, /kisi-secim|Seçilenleri sil/);
+  assert.equal((await ayse.gonder("/kisiler/toplu-sil", { kisi: [c] })).statusCode, 403);
+  // Yöneticide var
+  const liste = (await patron.al("/kisiler?q=Toplu")).body;
+  assert.match(liste, /class="kisi-secim"[^>]*value="/); assert.match(liste, /Seçilenleri sil/);
+  // Müdür (yönetici, sahip değil) başkasının kaydını silemez: atlanır
+  const r1 = await mudur.gonder("/kisiler/toplu-sil", { kisi: [c], geri: "/kisiler?q=Toplu" });
+  assert.equal(r1.headers.location, "/kisiler?q=Toplu");
+  assert.ok(await sistem(async (q) => (await q.bir("select silindi_at from kisiler where id = $1", [c])).silindi_at === null));
+  // Sistem sahibi seçtiklerini siler; kayıtlar silinmiş olarak durur
+  await patron.gonder("/kisiler/toplu-sil", { kisi: [a, b] });
+  const s = await sistem((q) => q("select silindi_at from kisiler where id = any($1::uuid[])", [[a, b]]));
+  assert.equal(s.length, 2); assert.ok(s.every((x) => x.silindi_at));
+  assert.doesNotMatch((await patron.al("/kisiler?q=Toplu")).body, /Toplu Bir|Toplu İki/);
+});

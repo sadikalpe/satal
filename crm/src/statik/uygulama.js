@@ -29,7 +29,12 @@
   // Onay isteyen formlar (silme vb.)
   document.addEventListener("submit", (e) => {
     const f = e.target;
-    const soru = e.submitter?.dataset.onay || f.dataset.onay;
+    let soru = e.submitter?.dataset.onay || f.dataset.onay;
+    if (soru && soru.includes("{secili}")) {
+      const n = e.submitter?.querySelector("[data-secili-sayac]")?.textContent || "0";
+      if (n === "0") { e.preventDefault(); alert("Önce kişi seçin."); return; }
+      soru = soru.replace("{secili}", n);
+    }
     if (soru && !confirm(soru)) e.preventDefault();
   });
 

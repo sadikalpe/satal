@@ -8,7 +8,7 @@ import { konumSecici, konumOku, bolgeSecici, bolgeleriOku } from "../gorunum/kon
 import { kisiEtiketleri, mulkTarifi, talepTarifi, fiyatYaz, telefonBaglantisi, kapsamSecici, sayfalama, kutular, belgeBolumu, kisiSecici, kaynakYaz, gorusmeTarihi, GORUSME_TURU, SONUC_ADI, MULK_DURUMU, TALEP_DURUMU, ISLEM_ADI, KISI_TIPI, KISI_TIPI_SECENEKLERI } from "../gorunum/parcalar.js";
 import { KATEGORILER, kategori, kategoriAdi, altTurAdi } from "../alan/kategoriler.js";
 import { usd } from "../alan/eslestirme.js";
-import { konumYukle, kurAl, dolaraSabitle, kaydet, KullaniciHatasi, kapsamOku, danismanlarAl, adNormSql } from "../servis/ortak.js";
+import { konumYukle, kurAl, dolaraSabitle, kaydet, KullaniciHatasi, kapsamOku, danismanlarAl, adNormSql, yoneticiMi } from "../servis/ortak.js";
 import { kisiIcinHesapla } from "../servis/eslesme.js";
 import { kisiSil } from "../servis/silme.js";
 import { adaylariAl } from "../servis/kontrol.js";
@@ -154,13 +154,17 @@ export default async function (app) {
       return { liste, toplam, danismanlar: await danismanlarAl(q, req) };
     });
     const dahaVar = v.liste.length > SAYFA;
+    const toplu = yoneticiMi(req.kullanici); // toplu silme yalnızca yöneticilerde
     const SUZGEC = [["", "Hepsi"], ["A", "A"], ["B", "B"], ["C", "C"], ["yatirimci", "Yatırımcı"], ["aranmayan", "Uzun süredir aranmayan"]];
     const suzgecAdresi = (kod) => "?" + new URLSearchParams({ ...(ara ? { q: ara } : {}), ...(kod ? { p: kod } : {}), ...(kap.kimin !== "ben" ? { kimin: kap.kimin } : {}) });
     return reply.sayfa(sayfa(req, { baslik: "Kişiler", icerik: html`
       <div class="baslik-satiri"><h1>Kişiler <small>(${v.toplam})</small></h1><div class="dugmeler"><a class="dugme ikincil kucuk" href="/kisiler/yukle">Rehber yükle</a><a class="dugme kucuk" href="/kisiler/yeni">+ Kişi</a></div></div>
       <form class="arama" method="get"><input type="search" name="q" value="${ara}" placeholder="Ad, şirket ya da telefon ara" aria-label="Ara">${pot ? html`<input type="hidden" name="p" value="${pot}">` : ""}${kapsamSecici(v.danismanlar, kap.kimin)}<button class="dugme ikincil">Ara</button></form>
       <div class="sekmeler">${SUZGEC.map(([kod, ad]) => html`<a href="${suzgecAdresi(kod)}"${nitelik('class="etkin"', (pot || "") === kod)}>${ad}</a>`)}</div>
-      <div class="kart">${v.liste.length ? html`<ul class="liste">${v.liste.slice(0, SAYFA).map((k) => html`<li>${kisiAvatari(k.ad)}
+      ${toplu && v.liste.length ? html`<form method="post" action="/kisiler/toplu-sil" id="toplu-sil">${csrfAlani(req)}<input type="hidden" name="geri" value="${req.url}"></form>
+        <div class="toplu-cubuk"><button type="button" class="dugme sade kucuk" data-hepsi=".kisi-secim|1">Bu sayfadakilerin hepsini seç</button><button type="button" class="dugme sade kucuk" data-hepsi=".kisi-secim|0">Seçimi kaldır</button>
+          <button class="dugme tehlike kucuk" form="toplu-sil" data-onay="Seçilen {secili} kişi silinsin mi? Talepleri ve mülkleri de silinir. Silinen kayıtlar notlarıyla yalnız sistem sahibinde kalır."><span>Seçilenleri sil (<span data-secili-sayac=".kisi-secim">0</span>)</span></button></div>` : ""}
+      <div class="kart">${v.liste.length ? html`<ul class="liste">${v.liste.slice(0, SAYFA).map((k) => html`<li>${toplu ? html`<input type="checkbox" class="kisi-secim" form="toplu-sil" name="kisi" value="${k.id}" aria-label="Seç: ${k.ad}">` : ""}${kisiAvatari(k.ad)}
         <div class="govde"><a class="ad" href="/kisiler/${k.id}">${k.ad}</a><small>${telefonYaz(k.telefon)}${k.sirket ? " · " + k.sirket : ""}${k.talep ? ` · ${k.talep} talep` : ""}${k.mulk ? ` · ${k.mulk} mülk` : ""}</small>
           <div class="etiketler">${kisiEtiketleri(k)}${k.sahip_id !== req.kullanici.id ? danismanEtiketi(v.danismanlar.get(k.sahip_id)) : ""}</div></div>
         <div class="yan"><small>${k.son_temas_at ? neKadarOnce(k.son_temas_at) : ""}</small></div></li>`)}</ul>`
@@ -204,6 +208,21 @@ export default async function (app) {
     if (k.sahip_id !== req.kullanici.id || k.silindi_at) throw new KullaniciHatasi("Bu kaydı yalnızca kaydın sahibi değiştirebilir.", 403);
     const { sor } = await kisiKaydet(req, k);
     return reply.bildir("Değişiklikler kaydedildi." + (sor ? TANISTIRAN_SORUSU : "")).redirect("/kisiler/" + k.id);
+  });
+  // Toplu silme (yalnızca yöneticiler): her kişi tek tek silmeyle aynı kuralla silinir; silinemeyen (başkasının kaydı) atlanır.
+  app.post("/kisiler/toplu-sil", async (req, reply) => {
+    if (!yoneticiMi(req.kullanici)) throw new KullaniciHatasi("Toplu silme yalnızca yöneticilerde.", 403);
+    const idler = [...new Set(dizi(req.form.kisi).filter(uuidMi))].slice(0, 500);
+    const geri = String(req.form.geri || "").startsWith("/kisiler") ? String(req.form.geri) : "/kisiler";
+    if (!idler.length) return reply.bildir("Silmek için önce kişi seçin.", "hata").redirect(geri);
+    const sonuc = await islem(req.kullanici, async (q) => {
+      let silinen = 0, atlanan = 0;
+      for (const id of idler) {
+        try { await kisiSil(q, req, id); silinen++; } catch (e) { if (e instanceof KullaniciHatasi) atlanan++; else throw e; }
+      }
+      return { silinen, atlanan };
+    });
+    return reply.bildir(`${sonuc.silinen} kişi silindi.${sonuc.atlanan ? ` ${sonuc.atlanan} kişi silinemedi (başka danışmanın kaydı ya da zaten silinmiş).` : ""}`).redirect(geri);
   });
   app.post("/kisiler/:id/sil", async (req, reply) => {
     await islem(req.kullanici, (q) => kisiSil(q, req, idGerekli(req.params.id)));

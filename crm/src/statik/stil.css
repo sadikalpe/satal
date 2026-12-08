@@ -312,3 +312,7 @@ details.sor-kutu[open] > summary { margin-bottom: 10px; }
 /* Authenticator kurulumundaki QR kare */
 .karekod { display: flex; justify-content: center; margin: 1rem 0; }
 .karekod svg { width: 220px; height: 220px; background: #fff; padding: 10px; border-radius: 14px; border: 1px solid var(--cizgi); }
+
+/* Kişiler: yöneticide toplu seçim çubuğu */
+.toplu-cubuk { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 10px; position: sticky; top: 64px; z-index: 5; background: var(--zemin); padding: 6px 0; }
+.toplu-cubuk .dugme.tehlike { margin-left: auto; }
