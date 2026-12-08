@@ -1,5 +1,7 @@
 # Kaldığımız yer (08.12.2026)
 
+**08.12.2026: Satal işleri tek projeye (Drive STA Claude) taşındı.**
+
 **Şu an:** Yeni Satal sunucuya kuruldu ve çalışıyor: https://satal.stagayrimenkul.com (kendi Radore sunucumuz,
 HestiaCP; Docker'sız kurulum, adımlar `crm/KURULUM.md` ve `crm/deploy/yerel/`). Alan adının DNS'i Wix'te.
 Google ile giriş çalışıyor (Google uygulaması şimdilik "Testing", yalnız Sadık girebiliyor). Sadık'ın rehberi
